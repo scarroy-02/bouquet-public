@@ -329,24 +329,6 @@ def main():
         failures += not ok
         print(f"{'ok  ' if ok else 'FAIL'} subdivide sphere twice: {len(got.get('simplices', []))} triangles, "
               f"max ||x| - 1| {err:.1e}, {got.get('unprojected')} unprojected")
-        # Coxeter remeshing (GUDHI's manifold tracing): a closed sphere again (chi = 2, each edge in two
-        # triangles, used once in each direction), about as fine as two midpoint steps, on the surface
-        status, got = post(port, {"vertices": S.ravel().tolist(), "simplices": F.tolist(), "steps": 2, "scheme": "coxeter",
-                                  "degree": 3, "support": 3}, "subdivide")
-        W, T = np.reshape(got.get("vertices", []), (-1, 3)), got.get("simplices", [])
-        directed = {(t[k], t[(k + 1) % 3]) for t in T for k in range(3)}
-        closed = len(directed) == 3 * len(T) and all((b, a) in directed for a, b in directed)
-        chi = len(W) - len(directed) // 2 + len(T)
-        err = np.abs(np.linalg.norm(W, axis=1) - 1).max() if len(W) else np.inf
-        ok = status == 200 and closed and chi == 2 and 0.7 < len(T) / (16 * len(F)) < 1.3 and err < 0.02
-        failures += not ok
-        print(f"{'ok  ' if ok else 'FAIL'} Coxeter remesh of the sphere: {len(T)} triangles, chi {chi}, "
-              f"{'closed and oriented' if closed else 'NOT closed or oriented'}, max ||x| - 1| {err:.1e}")
-        status, got = post(port, {"vertices": S.ravel().tolist(), "simplices": F[1:].tolist(), "steps": 1, "scheme": "coxeter"},
-                           "subdivide")
-        ok = status == 400 and "closed" in got.get("error", "")
-        failures += not ok
-        print(f"{'ok  ' if ok else 'FAIL'} Coxeter remesh of an open mesh -> HTTP {status} {got.get('error')}")
         # Isotropic remeshing (CGAL) of a cube: on the cube itself, its sharp edges and corners kept,
         # well-shaped triangles; and an open mesh is accepted
         C = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float)

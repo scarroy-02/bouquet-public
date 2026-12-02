@@ -1,28 +1,16 @@
-/*
- * BouquetPHT persistence server (C++)
- * Computes vineyards of extended persistence on a simplicial complex given by
- * vertex coordinates and simplices of any dimension (a triangulated surface, a
- * space curve, a solid, or any mix), for one of two families of functions:
- *   - radial: the (squared) distance from a center moving in R^3;
- *   - height: the height x -> <x, v> in a direction v moving on the sphere
- *     (the persistent homology transform along a loop of directions).
- * Uses GUDHI's Simplex_tree directly.
- *
- * This generalizes the Bouquet2D server (closed plane curves, H0 and H1) to
- * simplicial complexes with homology in every dimension. As there, the coned
- * (extended) complex is built once and reused for every center or direction;
- * only the filtration values are reassigned, and the work is spread over
- * native threads.
+/**
+ * @file server.cpp
+ * @brief The computation server of BouquetPHT, which also serves the app.
  *
  * Endpoints:
- *   GET  /health   - Health check
- *   POST /vineyard - Extended persistence for every center
- *   POST /inflection   - Inflection set of the height functions (inflection_set.cpp, CGAL)
- *   POST /simultaneity - Simultaneity set of the height functions (simultaneity_set.cpp, CGAL)
- *   POST /implicit     - Mesh of an implicit surface preset (implicit.cpp, CGAL Mesh_3)
- *   POST /subdivide    - A finer mesh of a surface fitted through a mesh (subdivide.cpp)
- * Any other GET serves the frontend (the repository root) when it is present
- * next to this directory, so `./server` is all that is needed to run the app.
+ * - GET /health: a health check.
+ * - POST /vineyard: the extended persistence of the radial or height function on a simplicial complex, at every frame of a loop (GUDHI).
+ * - POST /inflection and /simultaneity: the PHT sets of a surface (cgal_surface.h).
+ * - POST /implicit: the mesh of an implicit preset (implicit.h).
+ * - POST /subdivide: a finer mesh of a surface.
+ *
+ * Any other GET serves the app from the parent directory of the server's, as in the desktop app (../desktop/).
+ * It listens on http://127.0.0.1:7860; the environment variables HOST, PORT and VINEYARD_WORKERS (the number of threads) change these.
  */
 
 #include <gudhi/Simplex_tree.h>
@@ -59,8 +47,9 @@ using Gudhi::Extended_simplex_type;
 static_assert(std::is_same_v<Filtration_value, double>,
               "extended persistence needs double filtration values");
 
-// One persistence pair: dgm is the subdiagram index (0 Ordinary, 1 Relative,
-// 2 Extended+, 3 Extended-), dim the dimension of the birth simplex.
+/**
+ * @brief A persistence pair: `dgm` its subdiagram (0 ordinary, 1 relative, 2 extended+, 3 extended-), `dim` the dimension of its birth simplex.
+ */
 struct PairOut {
   int dgm;
   int dim;
@@ -68,8 +57,10 @@ struct PairOut {
   double death;
 };
 
-// Vertex coordinates (x, y, z per vertex) and simplices as vertex index lists.
-// Every vertex is a 0-simplex, and the faces of each simplex are implied.
+/**
+ * @brief A simplicial complex: vertex coordinates (x, y, z per vertex) and simplices as lists of vertex indices.
+ *        Every vertex is a 0-simplex, and the faces of a simplex are implied.
+ */
 struct Complex {
   int n = 0;
   int dim = 0;
@@ -77,6 +68,10 @@ struct Complex {
   std::vector<std::vector<Vertex_handle>> simplices;
 };
 
+/**
+ * @brief The complex of a request ("vertices", "simplices").
+ * @throws std::invalid_argument on bad input.
+ */
 static Complex parse_complex(const json& data) {
   Complex cx;
   cx.xyz = data.at("vertices").get<std::vector<double>>();
@@ -101,6 +96,7 @@ static Complex parse_complex(const json& data) {
   return cx;
 }
 
+/** @brief The distance from the center c, or its square, at every vertex. */
 static std::vector<double> radial_distances(const Complex& cx, const double* c, bool squared) {
   std::vector<double> d(cx.n);
   for (int i = 0; i < cx.n; ++i) {
@@ -111,13 +107,17 @@ static std::vector<double> radial_distances(const Complex& cx, const double* c, 
   return d;
 }
 
+/** @brief The height <x, v> at every vertex. */
 static std::vector<double> heights(const Complex& cx, const double* v) {
   std::vector<double> h(cx.n);
   for (int i = 0; i < cx.n; ++i) h[i] = cx.xyz[3 * i] * v[0] + cx.xyz[3 * i + 1] * v[1] + cx.xyz[3 * i + 2] * v[2];
   return h;
 }
 
-// Read data[key] as a non-empty flat array of x, y, z triples.
+/**
+ * @brief Reads data[key] as a non-empty flat array of x, y, z triples.
+ * @throws std::invalid_argument otherwise.
+ */
 static std::vector<double> read_triples(const json& data, const char* key) {
   auto xyz = data.at(key).get<std::vector<double>>();
   if (xyz.empty() || xyz.size() % 3 != 0)
@@ -125,7 +125,9 @@ static std::vector<double> read_triples(const json& data, const char* key) {
   return xyz;
 }
 
-// Build the coned complex once. Values are placeholders; the cone vertex is n.
+/**
+ * @brief The coned complex of extended persistence, built once for all frames: the filtration values are placeholders, and the cone vertex is n.
+ */
 static ST build_extended_prototype(const Complex& cx) {
   ST st;
   for (Vertex_handle v = 0; v < cx.n; ++v) st.insert_simplex({v}, 0.0);
@@ -134,11 +136,10 @@ static ST build_extended_prototype(const Complex& cx) {
   return st;
 }
 
-// Reassign the extended filtration for one center's vertex values, reusing the
-// coned structure. Mirrors the value assignment of extend_filtration():
-// vertices in [-2,-1] ascending, coned vertex-edges in [1,2] descending,
-// everything else (higher simplices and their cones) to -3 and then propagated
-// by make_filtration_non_decreasing.
+/**
+ * @brief Assigns the extended filtration of one frame's vertex values to the coned complex, as extend_filtration() does.
+ *        The vertices get values in [-2, -1] ascending, the edges to the cone in [1, 2] descending, and everything else -3, then raised by make_filtration_non_decreasing().
+ */
 static void assign_extended_values(ST& st, Vertex_handle cone,
                                    const std::vector<double>& dist, double minv,
                                    double maxv) {
@@ -165,7 +166,10 @@ static void assign_extended_values(ST& st, Vertex_handle cone,
   st.make_filtration_non_decreasing();
 }
 
-// Extended persistence of one center on a reusable coned tree.
+/**
+ * @brief Extended persistence of one frame's vertex values, on a reusable coned complex.
+ * @return The pairs with nonzero persistence.
+ */
 static std::vector<PairOut> compute_center(ST& st, Vertex_handle cone,
                                            const std::vector<double>& dist) {
   double minv = dist[0], maxv = dist[0];
@@ -201,6 +205,7 @@ static std::vector<PairOut> compute_center(ST& st, Vertex_handle cone,
   return out;
 }
 
+/** @brief Number of threads: VINEYARD_WORKERS if set, otherwise the hardware's. */
 static int num_workers() {
   if (const char* env = std::getenv("VINEYARD_WORKERS")) {
     int w = std::atoi(env);
@@ -212,16 +217,18 @@ static int num_workers() {
 
 static const char* const KINDS[3] = {"ord", "rel", "ext"};
 
-// Response key for a pair: Extended+ and Extended- share the "ext" buckets.
+/** @brief The response key of a pair, e.g. "ord0"; extended+ and extended- pairs share the "ext" keys. */
 static std::string bucket_name(int dgm, int dim) {
   return KINDS[dgm < 2 ? dgm : 2] + std::to_string(dim);
 }
 
+/** @brief Sets the response to a JSON document, with an HTTP status. */
 static void set_json(httplib::Response& res, const json& j, int status = 200) {
   res.status = status;
   res.set_content(j.dump(), "application/json");
 }
 
+/** @brief Sets up the endpoints, and serves them and the app. */
 int main(int, char** argv) {
   httplib::Server svr;
 
@@ -237,13 +244,8 @@ int main(int, char** argv) {
     set_json(res, {{"status", "ok"}, {"service", "BouquetPHT persistence server (C++)"}});
   });
 
-  // Request:  {"vertices": [x,y,z,...], "simplices": [[a,b], [a,b,c], ...], and either
-  //              "function": "radial" (default), "centers": [x,y,z,...], "use_squared_distance": true
-  //            or
-  //              "function": "height", "directions": [x,y,z,...]   (normalized here)
-  // Response: {"ord0": [{"birth", "death", "centerIdx"}, ...], "rel0": [...], "ext0": [...],
-  //            ... up to the complex's dimension, "dimension": d,
-  //            "minValue", "maxValue": range of the function over all centers/directions}
+  // Request: {"vertices": [x,y,z,...], "simplices": [[a,b], [a,b,c], ...]}, with either "function": "radial" (default), "centers": [x,y,z,...] and "use_squared_distance": true, or "function": "height" and "directions": [x,y,z,...] (normalized here).
+  // Response: {"ord0": [{"birth", "death", "centerIdx"}, ...], "rel0": [...], "ext0": [...], ...} up to the complex's dimension, with "dimension": d, and "minValue", "maxValue": the range of the function over all centers or directions.
   // centerIdx is the index of the center or direction.
   svr.Post("/+vineyard", [](const httplib::Request& req, httplib::Response& res) {
     try {
@@ -333,8 +335,8 @@ int main(int, char** argv) {
     });
   }
 
-  // Serve the frontend from the repository root (the parent of this binary's
-  // directory). Absent in API-only deployments, e.g. a Docker image.
+  // Serve the frontend from the repository root (the parent of this binary's directory).
+  // Absent in API-only deployments, e.g. a Docker image.
   std::error_code ec;
   auto root = std::filesystem::canonical(argv[0], ec).parent_path().parent_path();
   bool serve_frontend = !ec && std::filesystem::exists(root / "index.html");
@@ -345,8 +347,7 @@ int main(int, char** argv) {
     int p = std::atoi(env);
     if (p > 0) port = p;
   }
-  // Loopback only by default, since this also serves files; set HOST=0.0.0.0
-  // to expose it (e.g. in a container).
+  // Loopback only by default, since this also serves files; set HOST=0.0.0.0 to expose it (e.g. in a container).
   const char* host = std::getenv("HOST") ? std::getenv("HOST") : "127.0.0.1";
   std::printf("BouquetPHT persistence server listening on http://%s:%d\n", host, port);
   std::printf("  GET  /health   - Health check\n");
@@ -359,8 +360,7 @@ int main(int, char** argv) {
     std::printf("  Open http://localhost:%d/ in a browser for the app (%s)\n", port,
                 root.string().c_str());
   std::fflush(stdout);
-  // For the desktop app (desktop/main.js), which keeps this server's stdin open: with EXIT_ON_STDIN_EOF
-  // set, exit when stdin closes, that is, when the app exits, even if it crashed
+  // With EXIT_ON_STDIN_EOF set, the server exits when its stdin closes: the desktop app (../desktop/main.js) keeps it open, so that the server stops when the app exits, even if it crashes.
   if (std::getenv("EXIT_ON_STDIN_EOF")) {
     std::thread([] {
       while (std::cin.get() != EOF) {

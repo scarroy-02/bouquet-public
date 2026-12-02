@@ -1,7 +1,8 @@
-// Gaussian curvature K and unit normal at every vertex (surface.h): k1 * k2 from jet fitting exactly as
-// in CGAL's example Mesh_estimation.cpp (../curvature_stability/jet_fitting_example.h), on `rings` rings
-// of neighbours (its option -a), with its Monge normal; or exact on an implicit surface, from the
-// gradient and Hessian of F.
+/**
+ * @file estimate.cpp
+ * @brief The curvature and normals at the vertices (surface.h).
+ *        Jet fitting gives K = k1 k2 and the Monge normal, exactly as in CGAL's example Mesh_estimation.cpp; on an implicit surface, both are exact, from the gradient and Hessian of F.
+ */
 
 #include "surface.h"
 #include "jet_fitting.h"

@@ -1,13 +1,21 @@
-// ========== Persistence Computation via the C++ API ==========
-// All persistence is computed by the GUDHI-based server in server/.
+/**
+ * @file api.js
+ * @brief Requests to the computation server (server/), which computes the vineyards and the PHT sets.
+ */
 
-// The server also serves this page, so by default the API is the page's own
-// origin. When the page is hosted elsewhere (e.g. GitHub Pages), set this to
-// the server's URL, e.g. 'http://localhost:7860'.
+/**
+ * @brief URL of the server.
+ *        Empty for the page's own origin, as the server also serves the page; set it (e.g. to 'http://localhost:7860') when the page is hosted elsewhere.
+ */
 export const PERSISTENCE_API_URL = '';
 
+/** @brief How to start the server, shown when it cannot be reached. */
 export const SERVER_HINT = 'Start it with "cd server && make && ./server" and open http://localhost:7860';
 
+/**
+ * @brief Checks whether the server is running.
+ * @return Whether GET /health succeeds.
+ */
 export async function checkServer() {
     try {
         return (await fetch(`${PERSISTENCE_API_URL}/health`)).ok;
@@ -16,12 +24,12 @@ export async function checkServer() {
     }
 }
 
-// Extended persistence at every frame, of either the squared distance from each
-// of `centers` (radial) or the height x -> <x, v> for each of `directions`
-// (PHT). Returns the pairs bucketed as ord0, rel0, ext0, ... (kind × homology
-// dimension, up to the complex's dimension), each entry { birth, death,
-// centerIdx } (centerIdx: index of the center or direction), plus minValue and
-// maxValue (the range of the function).
+/**
+ * @brief Extended persistence of a function on the complex at every frame of a loop.
+ * @param complex The simplicial complex (vertex positions and simplices).
+ * @param frames `{ centers }`: the squared distance from each center (radial transform), or `{ directions }`: the height x -> <x, v> in each direction v (PHT).
+ * @return The pairs bucketed by kind and homology dimension (ord0, rel0, ext0, ord1, ...), each `{ birth, death, centerIdx }` with centerIdx the index of the frame, and `minValue`, `maxValue`, the range of the function.
+ */
 export async function computeVineyardAPI(complex, { centers, directions }) {
     const xyz = points => points.flatMap(p => [p.x, p.y, p.z]);
     const body = { vertices: Array.from(complex.positions), simplices: complex.simplices };
@@ -30,46 +38,60 @@ export async function computeVineyardAPI(complex, { centers, directions }) {
     return post('vineyard', body);
 }
 
-// Inflection set of the heights on the surface (the triangles of the complex),
-// with the Gaussian curvature estimated by jet fitting (method 'jet'), on
-// `rings` rings of neighbours, with jets of degree `degree`. Returns { points, normals, segments, vertices, negative,
-// skipped }: the parabolic curve as segments (6 numbers each) and the unit
-// normals at their ends; the inflection set is ±normals. With `implicit` (the
-// name of the implicit surface the mesh lies on), the segments are the exact
-// curves, traced from the crossings (`curves` of them), and `dropped` counts
-// the crossings with no exact point nearby.
-// Method 'jets' blends the jets fitted at the vertices into a smooth surface
-// (weights reaching `support` average edge lengths) and computes both sets
-// exactly on it.
+/**
+ * @brief Inflection set of the heights on a surface: the parabolic curve (K = 0) and its Gauss image.
+ * @param complex The surface (the triangles of the complex).
+ * @param options `method`: 'jet' for normals and curvature by jet fitting, on `rings` rings of neighbours with jets of degree `degree`, or 'jets' for the exact sets of the jet blend.
+ *                The jet blend blends the jets with weights reaching `support` average edge lengths.
+ *                `implicit`: the implicit preset the mesh lies on, if any, whose exact curves are then traced.
+ * @return `{ points, normals, segments, vertices, negative, skipped }`: the parabolic curve as segments (6 numbers each) and the unit normals at their ends; the inflection set is +-normals.
+ *         For exact curves also `curves`, their number, and `dropped`, the crossings with no exact point nearby.
+ */
 export async function computeInflectionAPI(complex, { method, rings, degree, implicit, support }) {
     return post('inflection', { vertices: Array.from(complex.positions), simplices: complex.simplices, method, rings, degree, implicit, support });
 }
 
-// Simultaneity set of the heights on the surface, with normals estimated by
-// `method`, `rings` and `degree` as for the inflection set. Returns { directions, first, second, segments,
-// folds, vertices }: 6 numbers per segment in each array, a piece of the
-// simultaneity set on the sphere (draw it with its antipode) and the matching
-// pieces of the two contact curves on the surface. `implicit` as for the
-// inflection set; the segments are then the exact curves, traced from the
-// crossings (`curves` of them), and `dropped` counts the crossings with no
-// exact pair nearby.
+/**
+ * @brief Simultaneity set of the heights on a surface: the directions in which two critical points have the same height.
+ * @param complex The surface (the triangles of the complex).
+ * @param options As for computeInflectionAPI().
+ * @return `{ directions, first, second, segments, folds, vertices }`, with 6 numbers per segment in each array.
+ *         A segment of `directions` is a piece of the simultaneity set on the sphere (drawn with its antipode), and those of `first` and `second` the matching pieces of the two contact curves on the surface.
+ *         For exact curves also `curves` and `dropped`, the crossings with no exact pair nearby.
+ */
 export async function computeSimultaneityAPI(complex, { method, rings, degree, implicit, support }) {
     return post('simultaneity', { vertices: Array.from(complex.positions), simplices: complex.simplices, method, rings, degree, implicit, support });
 }
 
-// The surface refined `steps` times (each triangle into four), with every
-// vertex moved onto its jet blend (with rings, degree and support). Returns
-// { vertices, simplices, unprojected }.
+/**
+ * @brief A finer mesh of a loaded surface.
+ * @param complex The surface (the triangles of the complex).
+ * @param steps Number of steps, each about 4 times the triangles.
+ * @param scheme 'midpoint' (each triangle into four, the vertices moved onto the jet blend) or 'isotropic' (the mesh remeshed by CGAL).
+ * @param options `rings`, `degree` and `support` of the jet blend.
+ * @return `{ vertices, simplices, unprojected }`, with `unprojected` the number of vertices that could not be moved onto the jet blend.
+ */
 export async function subdivideAPI(complex, steps, scheme, { rings, degree, support }) {
     return post('subdivide', { vertices: Array.from(complex.positions), simplices: complex.simplices, steps, scheme, rings, degree, support });
 }
 
-// Mesh of an implicit surface preset at a level (3 to 6, each about 4 times
-// the triangles). Returns { vertices: [x, y, z, ...], simplices: [[a, b, c], ...] }.
+/**
+ * @brief Mesh of an implicit surface preset.
+ * @param surface Name of the preset.
+ * @param level Mesh level, 3 to 6; each level has about 4 times the triangles.
+ * @return `{ vertices: [x, y, z, ...], simplices: [[a, b, c], ...] }`.
+ */
 export async function implicitMeshAPI(surface, level) {
     return post('implicit', { surface, level });
 }
 
+/**
+ * @brief POSTs a JSON request to the server.
+ * @param path Endpoint, without the leading slash.
+ * @param body The request.
+ * @return The JSON response.
+ *         Throws an Error with the server's message if the request fails.
+ */
 async function post(path, body) {
     let response;
     try {

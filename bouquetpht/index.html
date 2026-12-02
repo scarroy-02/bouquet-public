@@ -73,6 +73,10 @@
             <button class="btn btn-secondary" data-action="frame-all" title="Frame all (Home)">Frame All</button>
             <button class="btn btn-secondary" id="orthoBtn" data-action="toggle-ortho" title="Perspective / orthographic (5)">Ortho</button>
         </div>
+
+        <div class="toolbar-section">
+            <button class="btn btn-secondary" id="exportBtn" title="Save the views as PNG images, as they are on screen">Export ▾</button>
+        </div>
     </div>
 
     <!-- Left Sidebar -->
@@ -90,16 +94,15 @@
                     <input type="range" id="resolution" min="3" max="6" step="1" value="4" style="accent-color: #a855f7;">
                     <span class="val wide-val" id="resolutionVal"></span>
                 </div>
-                <div class="slider-row" id="subdivisionRow" hidden title="A finer mesh, 0 to 3 steps (each about 4 times the triangles). Coxeter and Midpoint put its vertices on the jet blend of the loaded mesh, with the current jet settings. Isotropic keeps them on the loaded mesh">
+                <div class="slider-row" id="subdivisionRow" hidden title="A finer mesh, 0 to 3 steps (each about 4 times the triangles). Midpoint puts its vertices on the jet blend of the loaded mesh, with the current jet settings. Isotropic keeps them on the loaded mesh">
                     <label>Subdivide</label>
                     <input type="range" id="subdivision" min="0" max="3" step="1" value="0" style="accent-color: #a855f7;">
                     <span class="val wide-val" id="subdivisionVal"></span>
                 </div>
-                <div class="slider-row" id="schemeRow" hidden title="Coxeter: a new mesh of the fitted surface, traced through a Coxeter triangulation of space with GUDHI's manifold tracing (S. Kachanovich); its triangles do not depend on the loaded ones, and it needs a closed mesh. Midpoint: every triangle split into four, keeping the loaded triangles' shapes. Isotropic: the loaded mesh itself remeshed into well-shaped triangles by CGAL, keeping its sharp edges and boundary, with no fitted surface; for meshes too poorly shaped or too sharp for a good fit (CAD models)">
+                <div class="slider-row" id="schemeRow" hidden title="Midpoint: every triangle split into four, keeping the loaded triangles' shapes. Isotropic: the loaded mesh itself remeshed into well-shaped triangles by CGAL, keeping its sharp edges and boundary, with no fitted surface; for meshes too poorly shaped or too sharp for a good fit (CAD models)">
                     <label>Scheme</label>
                     <select id="subdivisionScheme" style="flex: 1;">
-                        <option value="coxeter" id="coxeterOption" selected>Coxeter (GUDHI)</option>
-                        <option value="midpoint">Midpoint</option>
+                        <option value="midpoint" selected>Midpoint</option>
                         <option value="isotropic">Isotropic (CGAL)</option>
                     </select>
                 </div>
@@ -394,6 +397,17 @@
             <div class="legend-item"><span class="dot" style="background: var(--accent-purple);"></span> Vineyard</div>
         </div>
     </div>
+</div>
+
+<!-- Export Menu (positioned fixed via JS) -->
+<div id="exportMenu" class="export-menu">
+    <div class="export-menu-item" id="exportViewport">Export Viewport (PNG)</div>
+    <div class="export-menu-item" id="exportDirections">Export Direction Sphere (PNG)</div>
+    <div class="export-menu-divider"></div>
+    <div class="export-menu-item" id="exportVineyard">Export Vineyard 3D (PNG)</div>
+    <div class="export-menu-item" id="exportPD">Export Persistence Diagram (PNG)</div>
+    <div class="export-menu-divider"></div>
+    <div class="export-menu-item" id="exportAll">Export All (PNG)</div>
 </div>
 
 <input type="file" id="surfaceFile" accept=".json,.obj,.off,.csv,.txt,.xyz,.sspl" hidden>

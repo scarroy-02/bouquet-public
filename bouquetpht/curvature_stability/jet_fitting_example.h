@@ -1,9 +1,8 @@
-// Jet fitting on a surface mesh exactly as in CGAL's example
-// examples/Jet_fitting_3/Mesh_estimation.cpp (CGAL 6.2.1). Its helper headers PolyhedralSurf*.h
-// are copied next to this file unchanged; the code between the two markers below is the
-// example's, with `inline` added so that it can live in a header, and 3 rings by default
-// instead of the example's 0 (the fewest rings giving enough points).
-// Used by gaussian_curvature.cpp and by the BouquetPHT server (inflection set of the PHT).
+/**
+ * @file jet_fitting_example.h
+ * @brief Jet fitting on a surface mesh exactly as in CGAL's example examples/Jet_fitting_3/Mesh_estimation.cpp (CGAL 6.2.1), whose helper headers PolyhedralSurf*.h are copied next to this file unchanged.
+ *        The code between the two markers below is the example's, with `inline` added so that it can live in a header, and 3 rings by default instead of the example's 0 (the fewest rings giving enough points).
+ */
 
 #ifndef JET_FITTING_EXAMPLE_H
 #define JET_FITTING_EXAMPLE_H
@@ -101,19 +100,21 @@ inline void gather_fitting_points(Vertex* v,
 }
 // ========== End of the code from the example ==========
 
+/** @brief The jet fitted at a vertex, with its Monge form. */
 struct JetResult {
   double k1, k2;                  // Monge coefficients 0 and 1 (k_max, k_min); nan if the vertex was skipped
   std::size_t points;             // number of points used for the fit
   double condition;               // condition number of the least-squares fit
   std::array<double, 3> normal;   // Monge normal (after comply_wrt_given_normal)
-  // The whole Monge form: the fitted surface is z = J(x, y) in the frame (origin; d1, normal) with
-  // y along d2, and coefficients k1, k2, b0..b3, c0..c4 up to the Monge degree (CGAL's order)
+  // The whole Monge form: the fitted surface is z = J(x, y) in the frame (origin; d1, normal) with y along d2, and coefficients k1, k2, b0..b3, c0..c4 up to the Monge degree (CGAL's order)
   std::array<double, 3> origin, d1, d2;
   std::vector<double> coefficients;
 };
 
-// The example's main loop, on a PolyhedralSurf read from `off` exactly as the example reads its file.
-// Results are in the order of the vertices in the OFF data.
+/**
+ * @brief The example's main loop, on a PolyhedralSurf read from `off` exactly as the example reads its file.
+ * @return One result per vertex, in the order of the OFF data; NaN for a vertex with too few points.
+ */
 inline std::vector<JetResult> jet_fitting_as_in_example(std::istream& off) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   PolyhedralSurf P;

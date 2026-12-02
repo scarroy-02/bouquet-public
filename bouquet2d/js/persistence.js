@@ -1,7 +1,14 @@
-// ========== Persistence Computation via C++ API ==========
-// All persistence is computed by the GUDHI-based C++ server
+/**
+ * @file persistence.js
+ * @brief The vineyard: its computation by the server (server/), which computes all persistence with GUDHI, and its plots.
+ */
 
-// Call C++ API for vineyard computation
+/**
+ * @brief Extended persistence of the squared distance from each center to the curves, computed by the server.
+ * @param centers The centers.
+ * @param curveData The samples of the splines (computeSplineData()).
+ * @return The pairs, bucketed by kind and dimension (ord0, rel0, ext0, ord1, rel1, ext1), each `{ birth, death, centerIdx }`, and infinityY, the value drawn for infinity.
+ */
 async function computeVineyardAPI(centers, curveData) {
     const response = await fetch(`${PERSISTENCE_API_URL}/vineyard`, {
         method: 'POST',
@@ -21,8 +28,10 @@ async function computeVineyardAPI(centers, curveData) {
     return await response.json();
 }
 
-// Build the observation-loop centers from the current loop settings (circular or
-// custom spline). Returns null and sets a status message if the loop isn't ready.
+/**
+ * @brief The centers of the vineyard along the observation loop: a circle, or the custom spline loop.
+ * @return vineyardSamples centers; null, with a message in the status bar, if the loop is not set up.
+ */
 function buildObservationCenters() {
     const centers = [];
 
@@ -53,6 +62,7 @@ function buildObservationCenters() {
     return centers;
 }
 
+/** @brief Computes the vineyard along the observation loop, and shows it in the floating windows. */
 async function computeVineyard() {
     if (!cachedCurveData || cachedCurveData.length === 0) {
         updateStatus('Need a curve first!');
@@ -108,9 +118,7 @@ async function computeVineyard() {
         const extCount = ext0.length + ext1.length;
         updateStatus(`Vineyard: ${totalPts} pts (Ord: ${ordCount}, Rel: ${relCount}, Ext: ${extCount})`);
         
-        // Reset any prior inline position/size from dragging or resizing so the
-        // panels return to their CSS default layout, then activate BEFORE plotting
-        // so Plotly measures the real container size (hidden containers are 0x0).
+        // Reset any prior inline position/size from dragging or resizing so the panels return to their CSS default layout, then activate BEFORE plotting so Plotly measures the real container size (hidden containers are 0x0).
         const vPanel = document.getElementById('vineyardPanel');
         const pPanel = document.getElementById('persistencePanel');
         [vPanel, pPanel].forEach(panel => {
@@ -136,6 +144,7 @@ async function computeVineyard() {
     }
 }
 
+/** @brief Draws the vineyard in 3D: the diagrams stacked along the loop, with the pairs of the current center highlighted. */
 function updateVineyardPlot() {
     if (!vineyardData) return;
     
@@ -315,6 +324,7 @@ function updateVineyardPlot() {
     });
 }
 
+/** @brief Draws the extended persistence diagram of the center of index centerIdx. */
 function updatePersistenceDiagram(centerIdx) {
     if (!vineyardData || !vineyardCenters[centerIdx]) return;
     

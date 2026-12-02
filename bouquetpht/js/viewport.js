@@ -1,14 +1,14 @@
-// ========== 3D Viewport ==========
-// three.js scene in Bouquet2D's colors: Z up, grid floor with red X and green
-// Y axes, orbit with the left/middle button, pan with Shift or the right
-// button, numpad views and an axis triad.
+/**
+ * @file viewport.js
+ * @brief The 3D view: a three.js scene with Z up and a grid floor; orbit with the left or middle button, pan with Shift or the right button, numpad views and an axis triad.
+ */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { NavGizmo } from './gizmo.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
-// As on Bouquet2D's canvas: dark curves, dark red loop and centers, amber current center
+/** @brief Colors of the scene, as in Bouquet2D: dark curves, dark red loop and centers, amber current center. */
 export const COLORS = {
     background: 0xf5f5f7,
     surface: 0xaab4c4,
@@ -22,7 +22,7 @@ export const COLORS = {
     simultaneity: 0x3b82f6, // Bouquet2D's symmetry set
 };
 
-// Numpad views, as directions from the target to the camera
+/** @brief The numpad views, as directions from the target to the camera. */
 export const VIEWS = {
     front: [0, -1, 0], back: [0, 1, 0],
     right: [1, 0, 0], left: [-1, 0, 0],
@@ -32,12 +32,15 @@ export const VIEWS = {
 const FOV = 40;
 const TAN_HALF_FOV = Math.tan(THREE.MathUtils.degToRad(FOV) / 2);
 
-// Sizes of the loop tube, center dots, current marker and segment tubes, relative to the radius of the complex
+/** @brief Sizes of the loop tube, the center dots, the current marker and the segment tubes, relative to the radius of the complex. */
 const SIZES = { loop: 0.007, centers: 0.011, marker: 0.03, segments: 0.005 };
 
+/** @brief A 3D view of the complex, with the observation loop, its centers, and the PHT sets and direction. */
 export class Viewport {
-    // gizmoCanvas (axis triad) and badgeEl (view name) are optional; arrow: false
-    // leaves out the arrow of the PHT direction (setDirection then draws only the plane).
+    /**
+     * @param container The element of the view.
+     * @param options `gizmoCanvas`: the canvas of the axis triad, and `badgeEl`: the element of the view's name, both optional; `arrow`: false leaves out the arrow of the PHT direction (setDirection() then draws only the plane).
+     */
     constructor(container, { gizmoCanvas = null, badgeEl = null, arrow = true } = {}) {
         this.container = container;
         this.badgeEl = badgeEl;
@@ -109,6 +112,7 @@ export class Viewport {
     }
 
     // ---------- Rendering ----------
+    /** @brief Renders at the next animation frame, once for any number of requests. */
     requestRender() {
         if (this.pending) return;
         this.pending = true;
@@ -118,6 +122,7 @@ export class Viewport {
         });
     }
 
+    /** @brief Renders now: the scene, the axis triad and the view's name. */
     render() {
         this.beforeRender?.();
         this.updateGrid();
@@ -126,6 +131,44 @@ export class Viewport {
         this.updateViewName();
     }
 
+    /**
+     * @brief The objects in view, from the current camera, on white, without the grid and its axes.
+     *        Drawn off screen, as an enlarged canvas can get a smaller drawing buffer than asked for, and then only a corner of the view is drawn.
+     * @param ratio Image pixels per screen pixel, or fewer if the GPU cannot draw that large.
+     * @param hide Other objects to leave out.
+     * @return The PNG data URL.
+     */
+    snapshot(ratio, hide = []) {
+        const r = this.renderer, gl = r.getContext();
+        const size = r.getSize(new THREE.Vector2());
+        const max = Math.min(r.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), ...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
+        const k = Math.min(ratio, max / size.x, max / size.y);
+        const w = Math.round(size.x * k), h = Math.round(size.y * k);
+        // Drawn as on screen: the shaders write sRGB into plain RGBA8, so that translucent objects blend as they do there.
+        // three.js (r170) does this only for the screen and for XR render targets, hence the flag.
+        const target = new THREE.WebGLRenderTarget(w, h, {
+            samples: Math.min(4, r.capabilities.maxSamples), colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8',
+        });
+        target.isXRRenderTarget = true;
+
+        const hidden = [this.grid, ...hide].filter(o => o.visible);
+        for (const o of hidden) o.visible = false;
+        const background = this.scene.background;
+        this.scene.background = WHITE;
+        this.beforeRender?.();
+        r.setRenderTarget(target);
+        r.render(this.scene, this.camera);
+        const pixels = new Uint8Array(4 * w * h);
+        r.readRenderTargetPixels(target, 0, 0, w, h, pixels);
+        r.setRenderTarget(null);
+        target.dispose();
+        this.scene.background = background;
+        for (const o of hidden) o.visible = true;
+        this.requestRender();
+        return toPNG(pixels, w, h);
+    }
+
+    /** @brief Fits the renderer and the cameras to the size of the container. */
     resize() {
         const w = this.container.clientWidth, h = this.container.clientHeight;
         if (!w || !h) return;
@@ -135,6 +178,7 @@ export class Viewport {
         this.render();
     }
 
+    /** @brief Updates both cameras to the aspect ratio and the orthographic height. */
     updateProjection() {
         this.perspCam.aspect = this.aspect;
         this.perspCam.updateProjectionMatrix();
@@ -143,8 +187,9 @@ export class Viewport {
         this.orthoCam.updateProjectionMatrix();
     }
 
-    // Grid spacing follows the zoom by powers of 10; minor lines fade out
-    // before they become the major lines of the next level.
+    /**
+     * @brief Sets the grid spacing to the zoom, by powers of 10; the minor lines fade out before they become the major lines of the next level.
+     */
     updateGrid() {
         const target = this.controls.target;
         const dist = this.camera.isOrthographicCamera
@@ -160,7 +205,7 @@ export class Viewport {
         this.grid.scale.set(6 * dist, 6 * dist, 1);
     }
 
-    // Badge text: the axis view, if any, and the projection, e.g. "Top · Ortho".
+    /** @brief Shows the view's name in the badge: the axis view, if any, and the projection (Persp or Ortho). */
     updateViewName() {
         if (!this.badgeEl) return;
         const dir = this.camera.position.clone().sub(this.controls.target).normalize();
@@ -174,6 +219,10 @@ export class Viewport {
     }
 
     // ---------- Objects ----------
+    /**
+     * @brief Shows a complex: its triangles and wireframe, its free edges as tubes and its isolated vertices as dots.
+     * @param cx The complex, from buildComplex() (complex.js).
+     */
     setComplex(cx) {
         clear(this.groups.surface);
         this.surfaceMaterial = null;
@@ -224,14 +273,22 @@ export class Viewport {
         this.updateLoopMeshes();
     }
 
+    /**
+     * @brief Shows the observation loop, as a tube.
+     * @param curve The loop, or null.
+     * @param closed Whether it is closed.
+     */
     setLoop(curve, closed) {
         this.loopCurve = curve;
         this.loopClosed = closed;
         this.updateLoopMeshes();
     }
 
-    // Segments (x, y, z of both ends per segment) of the inflection or
-    // simultaneity set (name), as thin tubes; null clears them.
+    /**
+     * @brief Shows the inflection or the simultaneity set on the surface, as thin tubes.
+     * @param name 'inflection' or 'simultaneity'.
+     * @param points Segments, the x, y, z of both ends (6 numbers each); null clears them.
+     */
     setSegments(name, points) {
         const group = this.groups[name];
         clear(group);
@@ -239,11 +296,13 @@ export class Viewport {
         this.requestRender();
     }
 
+    /** @brief Shows the centers of the frames, as dots. */
     setCenters(centers) {
         this.centers = centers;
         this.updateCenterMeshes();
     }
 
+    /** @brief Moves the marker to the center of frame `index`. */
     setCurrent(index) {
         this.currentIndex = index;
         const c = this.centers[index];
@@ -252,6 +311,7 @@ export class Viewport {
         this.requestRender();
     }
 
+    /** @brief Rebuilds the tube of the loop. */
     updateLoopMeshes() {
         clear(this.groups.loop);
         if (this.loopCurve) {
@@ -265,6 +325,7 @@ export class Viewport {
         this.updateCenterMeshes();
     }
 
+    /** @brief Rebuilds the center dots and the current marker. */
     updateCenterMeshes() {
         clear(this.groups.centers);
         clear(this.groups.marker);
@@ -285,6 +346,7 @@ export class Viewport {
     }
 
     // ---------- Display options ----------
+    /** @brief Shows or hides a group: 'surface', 'loop', 'centers', 'marker', 'inflection' or 'simultaneity'. */
     setVisible(name, visible) {
         this.groups[name].visible = visible;
         if (name === 'loop') {
@@ -294,11 +356,13 @@ export class Viewport {
         this.requestRender();
     }
 
+    /** @brief Turns X-ray on or off: the surface translucent, so that the loop inside it shows. */
     setXRay(on) {
         this.xray = on;
         this.applyXRay();
     }
 
+    /** @brief Applies the X-ray setting to the material of the surface. */
     applyXRay() {
         const m = this.surfaceMaterial;
         if (m) {
@@ -310,19 +374,22 @@ export class Viewport {
         this.requestRender();
     }
 
+    /** @brief Shows or hides the wireframe. */
     setWireframe(on) {
         this.showWire = on;
         if (this.wire) this.wire.visible = on;
         this.requestRender();
     }
 
+    /** @brief Shows or hides the grid. */
     setGrid(on) {
         this.grid.visible = on;
         this.requestRender();
     }
 
-    // PHT: the direction v as an arrow from the center of the complex, with the
-    // plane through the center normal to v (a level set of the height). null hides them.
+    /**
+     * @brief PHT: shows the direction v as an arrow from the center of the complex, with the plane through the center normal to v (a level set of the height); null hides them.
+     */
     setDirection(v) {
         if (!this.direction) {
             const material = new THREE.MeshStandardMaterial({ color: COLORS.direction });
@@ -351,6 +418,7 @@ export class Viewport {
         this.requestRender();
     }
 
+    /** @brief Shows or hides the plane normal to the direction. */
     setPlaneVisible(visible) {
         this.planeVisible = visible;
         if (this.levelPlane) this.levelPlane.visible = visible;
@@ -358,7 +426,11 @@ export class Viewport {
     }
 
     // ---------- Camera ----------
-    // Fit the complex and the loop in view, or the given bounding sphere.
+    /**
+     * @brief Fits the complex and the loop in view, or a bounding sphere.
+     * @param animate Whether the camera moves smoothly.
+     * @param sphere The bounding sphere, or null for the complex and the loop.
+     */
     frameAll(animate = true, sphere = null) {
         if (!sphere) {
             const box = this.bounds ? this.bounds.clone() : new THREE.Box3();
@@ -386,7 +458,7 @@ export class Viewport {
         this.moveCamera(sphere.center, sphere.center.clone().addScaledVector(dir, dist), animate);
     }
 
-    // Look at the target from `dir` (numpad views, axis triad clicks).
+    /** @brief Looks at the target from the direction dir (numpad views, clicks on the axis triad). */
     viewDirection(dir) {
         const d = new THREE.Vector3(...dir).normalize();
         // Looking straight down or up: keep +Y up on screen
@@ -396,11 +468,12 @@ export class Viewport {
         this.moveCamera(target, target.clone().addScaledVector(d, dist), true);
     }
 
+    /** @brief Looks at the target from the opposite side. */
     viewOpposite() {
         this.viewDirection(this.controls.target.clone().sub(this.camera.position).toArray());
     }
 
-    // Orbit like the viewport's own drag (used by the axis triad).
+    /** @brief Orbits by a drag of (dx, dy) px, as the view's own drag does (for the axis triad). */
     orbitBy(dx, dy) {
         this.stopAnimation();
         const target = this.controls.target;
@@ -416,6 +489,7 @@ export class Viewport {
         this.requestRender();
     }
 
+    /** @brief Switches between the perspective and the orthographic camera, keeping the size of the view. */
     toggleOrtho() {
         const target = this.controls.target;
         if (this.camera === this.perspCam) {
@@ -431,7 +505,7 @@ export class Viewport {
         }
     }
 
-    // A running view animation carries on with the new camera.
+    /** @brief Makes cam the active camera; a running view animation carries on with it. */
     setCamera(cam) {
         this.camera = cam;
         this.perspCam.visible = cam === this.perspCam; // only the active camera's light
@@ -442,7 +516,7 @@ export class Viewport {
         this.requestRender();
     }
 
-    // Move the camera (and orbit target), turning around the target smoothly.
+    /** @brief Moves the camera and its orbit target, turning around the target smoothly if `animate`. */
     moveCamera(target, position, animate) {
         this.stopAnimation();
         if (!animate) {
@@ -474,6 +548,7 @@ export class Viewport {
         this.anim = requestAnimationFrame(step);
     }
 
+    /** @brief Stops a running view animation. */
     stopAnimation() {
         if (this.anim) cancelAnimationFrame(this.anim);
         this.anim = null;
@@ -481,9 +556,26 @@ export class Viewport {
 }
 
 // ========== Helpers ==========
+const WHITE = new THREE.Color(0xffffff);
+
+/** @brief RGBA pixels as WebGL reads them (bottom row first), as a PNG data URL. */
+function toPNG(pixels, w, h) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(w, h);
+    const row = 4 * w;
+    for (let y = 0; y < h; y++) image.data.set(pixels.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+    ctx.putImageData(image, 0, 0);
+    return canvas.toDataURL('image/png');
+}
+
+/** @brief A translucent material drawn over everything, for the parts of objects hidden behind others. */
 export const ghostMaterial = (color, opacity) =>
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false });
 
+/** @brief Removes the objects of a group, freeing their geometries and materials. */
 export function clear(group) {
     group.traverse(o => {
         if (o.isInstancedMesh) o.dispose();
@@ -493,8 +585,9 @@ export function clear(group) {
     group.clear();
 }
 
-// Edges in no triangle (space curves) as tubes: an instanced cylinder per edge
-// and a sphere at each vertex for round joints.
+/**
+ * @brief Edges in no triangle (space curves) as tubes: an instanced cylinder per edge and a sphere at each vertex, for round joints.
+ */
 function edgeTubes(positions, edges, radius, color) {
     const material = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
     const m = edges.length / 2;
@@ -519,10 +612,11 @@ function edgeTubes(positions, edges, radius, color) {
     return group;
 }
 
-// Segments (6 numbers each) joined into polylines where they share an end,
-// each drawn as one tube with a ring of vertices at every point, so there is
-// no gap at the bends (the simultaneity set can have 100,000 segments, too
-// many for a cylinder and a sphere each). Spheres cap the ends and junctions.
+/**
+ * @brief Segments (6 numbers each) as tubes: joined into polylines where they share an end, each drawn as one tube with a ring of vertices at every point, so that there is no gap at the bends.
+ *        The simultaneity set can have 100,000 segments, too many for a cylinder and a sphere each.
+ *        Spheres cap the ends and the junctions.
+ */
 function polylineTubes(points, radius, color) {
     const RADIAL = 8;
     // Weld equal ends
@@ -562,8 +656,7 @@ function polylineTubes(points, radius, color) {
     }
     for (let e = 0; e < m; e++) if (!used[e]) chains.push(walk(edges[2 * e], e));
 
-    // A ring around every point, square to the mean of the two segment
-    // directions and widened along the bend so the tube keeps its thickness
+    // A ring around every point, square to the mean of the two segment directions and widened along the bend so the tube keeps its thickness
     const vertices = [], normals = [], indices = [];
     const dIn = new THREE.Vector3(), dOut = new THREE.Vector3(), t = new THREE.Vector3(), n = new THREE.Vector3();
     const b = new THREE.Vector3(), bend = new THREE.Vector3(), o = new THREE.Vector3(), q = new THREE.Vector3();
@@ -621,8 +714,9 @@ function polylineTubes(points, radius, color) {
     return group;
 }
 
-// Floor grid in the XY plane: 1-px lines in powers of 10, a red X axis and a
-// green Y axis, fading out with distance.
+/**
+ * @brief The floor grid in the XY plane: 1-px lines in powers of 10, a red X axis and a green Y axis, fading out with distance.
+ */
 function makeGrid() {
     const material = new THREE.ShaderMaterial({
         transparent: true,

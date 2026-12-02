@@ -1,4 +1,10 @@
+/**
+ * @file events.js
+ * @brief The interaction: the list of curves, the mouse on the canvas (adding, moving and deleting points, panning, zooming, placing the center, drawing the loop), and the buttons.
+ */
+
 // ========== Per-curve list (open/closed checkbox per curve) ==========
+/** @brief Rebuilds the list of curves in the sidebar, each with its Open checkbox; a click on a curve makes it the active one. */
 function rebuildCurveList() {
     const host = document.getElementById('curveList');
     if (!host) return;
@@ -44,11 +50,13 @@ function rebuildCurveList() {
 }
 
 // ========== UI Helpers ==========
+/** @brief Shows a message in the status bar, by default the number of points of the active curve. */
 function updateStatus(msg) {
     const pts = curves[activeCurveIdx] || [];
     document.getElementById('status').innerText = msg || `Curve ${activeCurveIdx}: ${pts.length} pts`;
 }
 
+/** @brief Updates the count and the list of curves. */
 function updateUI() {
     document.getElementById('curveCountBadge').innerText = curves.length;
     // Keep curveOpen[] length in sync with curves[]
@@ -57,6 +65,7 @@ function updateUI() {
     if (typeof rebuildCurveList === 'function') rebuildCurveList();
 }
 
+/** @brief Shows the mode in the toolbar: Draw, Vineyard (placing the center) or Loop (drawing the loop). */
 function updateModeIndicator() {
     const indicator = document.getElementById('modeIndicator');
     if (vineyardMode) {
@@ -71,6 +80,7 @@ function updateModeIndicator() {
     }
 }
 
+/** @brief The point of the plane under the screen position (sx, sy). */
 function screenToWorld(sx, sy) {
     const rect = canvas.getBoundingClientRect();
     const cx = canvas.width/2 + view.x;
@@ -78,12 +88,14 @@ function screenToWorld(sx, sy) {
     return new Point((sx - rect.left - cx) / view.scale, -(sy - rect.top - cy) / view.scale);
 }
 
+/** @brief The position on the canvas of the point p of the plane. */
 function worldToScreen(p) {
     const cx = canvas.width/2 + view.x;
     const cy = canvas.height/2 + view.y;
     return { x: cx + p.x * view.scale, y: cy - p.y * view.scale };
 }
 
+/** @brief The point of a curve within 12 px of the screen position (sx, sy), as `{ cIdx, pIdx }`, or null. */
 function findHitControlPoint(sx, sy) {
     const threshSq = 144;
     const rect = canvas.getBoundingClientRect();
@@ -97,6 +109,7 @@ function findHitControlPoint(sx, sy) {
     return null;
 }
 
+/** @brief The squared distance from the point p to the segment [v, w]. */
 function pointToSegmentDistSq(p, v, w) {
     const l2 = (v.x - w.x)**2 + (v.y - w.y)**2;
     if (l2 === 0) return (p.x - v.x)**2 + (p.y - v.y)**2;
@@ -107,6 +120,7 @@ function pointToSegmentDistSq(p, v, w) {
     return (p.x - projX)**2 + (p.y - projY)**2;
 }
 
+/** @brief Adds a point to the active curve: at the end for its first 3 points, then into the nearest segment of the polygon through them. */
 function insertPointSmart(newPt) {
     const pts = curves[activeCurveIdx];
     const isOpen = !!curveOpen[activeCurveIdx];
@@ -117,7 +131,7 @@ function insertPointSmart(newPt) {
         return;
     }
 
-    // Open: only score real segments (i, i+1) — no wrap.
+    // Open: only score real segments (i, i+1) - no wrap.
     // Closed: include the closing segment (n-1, 0).
     const lastSegIdx = isOpen ? pts.length - 2 : pts.length - 1;
     let bestIdx = -1, minDistSq = Infinity;
@@ -132,6 +146,7 @@ function insertPointSmart(newPt) {
     selectedInfo = { cIdx: activeCurveIdx, pIdx: bestIdx + 1 };
 }
 
+/** @brief Whether the screen position (sx, sy) is on the center of the circular loop. */
 function findHitVineyardCenter(sx, sy) {
     if (!vineyardCenter) return false;
     const rect = canvas.getBoundingClientRect();
@@ -213,7 +228,7 @@ canvas.addEventListener('mousedown', e => {
     }
 });
 
-// Find hit custom loop point
+/** @brief The index of the point of the custom loop within 12 px of the screen position (sx, sy), or -1. */
 function findHitCustomLoopPoint(sx, sy) {
     const worldPos = screenToWorld(sx, sy);
     const hitRadius = 12 / view.scale;

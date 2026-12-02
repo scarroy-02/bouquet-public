@@ -1,8 +1,8 @@
-// Implicit surfaces F(x) = 0 for the presets with exact normals and curvature.
-//
-// Each F is written once as a template; Eigen's AutoDiff (nested, for second derivatives) gives
-// its exact gradient and Hessian. Meshes come from CGAL's Mesh_3 on the implicit domain, surface
-// only. Chair and tanglecube are from CGAL's examples/Mesh_3/implicit_functions.cpp.
+/**
+ * @file implicit.cpp
+ * @brief The implicit presets, each F a template whose exact gradient and Hessian come from Eigen's AutoDiff (nested); their meshes, by CGAL's Mesh_3; and the jet blend of a mesh.
+ *        Chair and tanglecube are from CGAL's examples/Mesh_3/implicit_functions.cpp.
+ */
 
 #include "implicit.h"
 
@@ -28,7 +28,7 @@
 namespace {
 
 // ---------- The surfaces ----------
-// Round torus about the z axis, R = 3, r = 1.2 (as the Torus mesh preset)
+/** @brief Round torus about the z axis, R = 3, r = 1.2 (as the Torus mesh preset). */
 struct Torus {
   template <class T>
   T operator()(const T& x, const T& y, const T& z) const {
@@ -38,7 +38,7 @@ struct Torus {
   }
 };
 
-// Two equal Gaussian blobs joined by a neck, symmetric under x -> -x
+/** @brief Two equal Gaussian blobs joined by a neck, symmetric under x -> -x. */
 struct TwoBlobs {
   template <class T>
   T operator()(const T& x, const T& y, const T& z) const {
@@ -48,7 +48,7 @@ struct TwoBlobs {
   }
 };
 
-// Three unequal blobs, with no symmetry
+/** @brief Three unequal blobs, with no symmetry. */
 struct ThreeBlobs {
   template <class T>
   T operator()(const T& x, const T& y, const T& z) const {
@@ -60,9 +60,9 @@ struct ThreeBlobs {
   }
 };
 
-// Double torus: a tube about the figure eight x^4 - x^2 + y^2 = 0. Its thickness varies along the
-// curve; with a constant one, the top would be a ridge at one height (degenerate, like the round
-// torus)
+/**
+ * @brief Double torus: a tube about the figure eight x^4 - x^2 + y^2 = 0. Its thickness varies along the curve; with a constant one, the top would be a ridge at one height (degenerate, like the round torus).
+ */
 struct DoubleTorus {
   template <class T>
   T operator()(const T& x, const T& y, const T& z) const {
@@ -71,7 +71,7 @@ struct DoubleTorus {
   }
 };
 
-// "Chair" (CGAL)
+/** @brief "Chair" (CGAL). */
 struct Chair {
   template <class T>
   T operator()(const T& x, const T& y, const T& z) const {
@@ -81,7 +81,7 @@ struct Chair {
   }
 };
 
-// "Tanglecube" (CGAL), genus 5
+/** @brief "Tanglecube" (CGAL), of genus 5. */
 struct Tanglecube {
   template <class T>
   T operator()(const T& x, const T& y, const T& z) const {
@@ -94,6 +94,7 @@ struct Tanglecube {
 using A1 = Eigen::AutoDiffScalar<Eigen::Vector3d>;
 using A2 = Eigen::AutoDiffScalar<Eigen::Matrix<A1, 3, 1>>;
 
+/** @brief F of the surface S, its gradient and its Hessian at a point, by nested AutoDiff. */
 template <class S>
 Derivatives derivatives(double x, double y, double z) {
   const double p[3] = {x, y, z};
@@ -112,16 +113,19 @@ Derivatives derivatives(double x, double y, double z) {
   return d;
 }
 
+/** @brief F of the surface S at a point. */
 template <class S>
 double value(double x, double y, double z) {
   return S{}(x, y, z);
 }
 
+/** @brief A preset: the surface, and F alone, for meshing. */
 struct Entry {
   ImplicitSurface surface;
   double (*value)(double, double, double);
 };
 
+/** @brief The presets, each with the radius of a ball about the origin that contains it. */
 const Entry SURFACES[] = {
     {{"torus", 4.5, &derivatives<Torus>}, &value<Torus>},
     {{"two-blobs", 2.4, &derivatives<TwoBlobs>}, &value<TwoBlobs>},
@@ -131,6 +135,7 @@ const Entry SURFACES[] = {
     {{"tanglecube", 4, &derivatives<Tanglecube>}, &value<Tanglecube>},
 };
 
+/** @brief The preset with this name, or nullptr. */
 const Entry* find_entry(const std::string& name) {
   for (const Entry& e : SURFACES)
     if (e.surface.name == name) return &e;
@@ -194,21 +199,14 @@ nlohmann::json implicit_mesh(const nlohmann::json& data) {
 }
 
 // ---------- Blended local fits (the jet blend of a mesh) ----------
-// F = A / B with A = sum_i w_i g_i, B = sum_i w_i. With u = x - o_i, R = R_i and s = |u|^2 / R^2 < 1:
-// w = (1 - s)^5,  grad w = -(10 / R^2) (1 - s)^4 u,  Hess w = (80 / R^4) (1 - s)^3 u u^T - (10 / R^2) (1 - s)^4 I.
-// With X, Y, Z the coordinates of u in the fit's frame: g = Z - J(X, Y),
-// grad g = n - J_X d1 - J_Y d2,  Hess g = -(J_XX d1 d1^T + J_XY (d1 d2^T + d2 d1^T) + J_YY d2 d2^T).
-// The weights are polynomials in |u|^2 and C^4 where they reach 0, so F is smooth and a neighbour
-// search finds every term: each fit is listed in the grid cells its ball meets. F is left undefined
-// where the total weight B is under a fifth of its median at the origins: further out, F is a ratio
-// of a few small weights, close to a single fit, and has zero sets of its own.
 namespace {
 
-// J and its derivatives up to order 2 at (X, Y), for Monge coefficients k1, k2, b0..b3, c0..c4
+/** @brief J and its derivatives up to order 2 at a point (X, Y). */
 struct JetValues {
   double J, JX, JY, JXX, JXY, JYY;
 };
 
+/** @brief J and its derivatives at (X, Y), for the Monge coefficients c = k1, k2, b0..b3, c0..c4. */
 JetValues jet_values(const std::vector<double>& c, double X, double Y) {
   JetValues v{0, 0, 0, 0, 0, 0};
   const auto k = [&](std::size_t i) { return i < c.size() ? c[i] : 0.0; };
@@ -225,8 +223,17 @@ JetValues jet_values(const std::vector<double>& c, double X, double Y) {
   return v;
 }
 
+/**
+ * @brief The jet blend (implicit.h), F = A / B with A = sum w_i g_i and B = sum w_i.
+ *
+ * With u = x - o_i, R = R_i and s = |u|^2/R^2 < 1: w = (1 - s)^5, grad w = -(10/R^2)(1 - s)^4 u and Hess w = (80/R^4)(1 - s)^3 u u^T - (10/R^2)(1 - s)^4 I.
+ * With X, Y, Z the coordinates of u in the fit's frame: g = Z - J(X, Y), grad g = n - J_X d1 - J_Y d2 and Hess g = -(J_XX d1 d1^T + J_XY (d1 d2^T + d2 d1^T) + J_YY d2 d2^T).
+ * The weights are polynomials in |u|^2 and C^4 where they reach 0, so F is smooth, and a neighbour search finds every term: each fit is listed in the grid cells its ball meets.
+ * F is left undefined where B is under a fifth of its median at the origins: further out, F is a ratio of a few small weights, close to a single fit, and has zero sets of its own.
+ */
 class BlendedSurface {
  public:
+  /** @brief Lists the fits in a grid of cells of their median radius, and sets the least total weight. */
   explicit BlendedSurface(const std::vector<LocalJet>& fits) {
     const auto vec = [](const std::array<double, 3>& a) { return Eigen::Vector3d(a[0], a[1], a[2]); };
     std::vector<double> radii;
@@ -253,7 +260,7 @@ class BlendedSurface {
     min_weight_ = 0.2 * B[B.size() / 2];
   }
 
-  // The sum of the weights at x
+  /** @brief The sum of the weights at x. */
   double total_weight(const Eigen::Vector3d& x) const {
     double B = 0;
     for_neighbours(x, [&](int i) {
@@ -263,6 +270,7 @@ class BlendedSurface {
     return B;
   }
 
+  /** @brief F, its gradient and its Hessian at a point; NaN where the total weight is too small. */
   Derivatives operator()(double x0, double y0, double z0) const {
     const Eigen::Vector3d x(x0, y0, z0);
     double A = 0, B = 0;
@@ -314,7 +322,7 @@ class BlendedSurface {
   }
 
  private:
-  // Calls f(i) for the fits i listed in the grid cell of x (all those whose ball contains x, and more)
+  /** @brief Calls f(i) for the fits i listed in the grid cell of x: all those whose ball contains x, and more. */
   template <class Function>
   void for_neighbours(const Eigen::Vector3d& x, Function f) const {
     if (!x.allFinite()) return;
@@ -328,6 +336,7 @@ class BlendedSurface {
       return std::hash<long long>()(k[0] * 73856093LL ^ k[1] * 19349663LL ^ k[2] * 83492791LL);
     }
   };
+  /** @brief The grid cell of x. */
   std::array<long long, 3> cell(const Eigen::Vector3d& x) const {
     return {static_cast<long long>(std::floor(x[0] / cell_)), static_cast<long long>(std::floor(x[1] / cell_)),
             static_cast<long long>(std::floor(x[2] / cell_))};

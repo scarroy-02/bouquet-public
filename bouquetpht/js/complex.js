@@ -1,14 +1,21 @@
-// ========== Simplicial Complexes ==========
-// What the persistence server sees: vertex coordinates and simplices (vertex
-// index lists, up to tetrahedra); the faces of each simplex are implied.
+/**
+ * @file complex.js
+ * @brief Simplicial complexes as the server sees them: vertex coordinates, and simplices as lists of vertex indices (up to tetrahedra), whose faces are implied.
+ */
 
+/** @brief Key of a simplex, independent of the order of its vertices. */
 const sortedKey = s => [...s].sort((a, b) => a - b).join(',');
 
-// Clean up parsed geometry ({ positions, simplices }) and collect what the
-// viewport and the statistics need. Vertices in no simplex are dropped. With
-// `weld`, vertices with identical coordinates are merged (meshes split at seams,
-// a curve whose last point repeats the first) and simplices that become
-// degenerate are dropped; without it the input is taken as is.
+/**
+ * @brief Cleans up parsed geometry and collects what the viewport and the statistics need.
+ *        Vertices in no simplex are dropped.
+ *        With `weld`, vertices with the same coordinates are merged (meshes split at seams, a curve whose last point repeats the first), and the simplices that become degenerate are dropped.
+ *        Without it, the input is taken as is.
+ * @param geometry `{ positions, simplices }`, as the parsers of io.js return it.
+ * @param options `{ weld }`, true by default.
+ * @return The complex: `positions`, `simplices` (those with 2 or more vertices), `triangles` (consistently oriented if the surface is orientable), `allEdges`, `freeEdges` (in no triangle) and `isolated` vertices.
+ *         Also its `dimension`, whether it is `orientable`, its `kind` ('surface', 'curve' or 'complex'), and its `stats`: the counts, Euler characteristic, components, boundary and non-manifold edges, and merged vertices.
+ */
 export function buildComplex({ positions, simplices }, { weld = true } = {}) {
     const n0 = positions.length / 3;
     if (!Number.isInteger(n0) || n0 === 0) throw new Error('no vertices');
@@ -93,9 +100,7 @@ export function buildComplex({ positions, simplices }, { weld = true } = {}) {
     const isolated = [];
     for (let v = 0; v < n; v++) if (!inEdge[v]) isolated.push(v);
 
-    // Orient the triangles consistently (by flipping some), when every edge is in
-    // at most two triangles and there are no tetrahedra; a conflict means the
-    // surface is non-orientable.
+    // Orient the triangles consistently (by flipping some), when every edge is in at most two triangles and there are no tetrahedra; a conflict means the surface is non-orientable.
     const tris = [...triangles.values()];
     let orientable = null;
     if (tris.length && nonManifoldEdges === 0 && tets.size === 0) {
@@ -174,7 +179,12 @@ export function buildComplex({ positions, simplices }, { weld = true } = {}) {
     };
 }
 
-// A space curve through the points in order; closed joins the last to the first.
+/**
+ * @brief The complex of a space curve through points, in order.
+ * @param points The points, as [x, y, z].
+ * @param closed Whether the last point is joined to the first.
+ * @return The complex, as buildComplex() returns it.
+ */
 export function curveComplex(points, closed) {
     if (points.length < 2) throw new Error('a curve needs at least 2 points');
     const n = points.length, edges = [];

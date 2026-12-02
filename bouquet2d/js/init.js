@@ -1,4 +1,9 @@
-// ========== Resize ==========
+/**
+ * @file init.js
+ * @brief Starts the app, once the other scripts are loaded.
+ */
+
+/** @brief Sizes the canvas to its container, and redraws. */
 function resize() {
     const container = document.querySelector('.canvas-container');
     canvas.width = container.clientWidth;

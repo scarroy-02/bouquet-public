@@ -1,4 +1,10 @@
+/**
+ * @file animations.js
+ * @brief The animations along the focal set and the symmetry set, and the radius and spline sweeps of the vineyard.
+ */
+
 // ========== Focal Animation ==========
+/** @brief Stops the focal set animation, and rewinds it. */
 function stopFocalAnim() {
     focalAnimPlaying = false;
     focalAnimIdx = 0;
@@ -8,6 +14,7 @@ function stopFocalAnim() {
     draw();
 }
 
+/** @brief Advances the focal set animation along the samples of the curves, 15 samples per frame. */
 function focalAnimLoop() {
     if (!focalAnimPlaying || !cachedCurveData || cachedCurveData.length === 0) return;
     
@@ -45,6 +52,7 @@ document.getElementById('focalAnimSlider').addEventListener('input', e => {
 });
 
 // ========== Symmetry Set Animation ==========
+/** @brief Stops the symmetry set animation, and rewinds it. */
 function stopSSAnim() {
     ssAnimPlaying = false;
     ssAnimIdx = 0;
@@ -54,8 +62,10 @@ function stopSSAnim() {
     draw();
 }
 
+/** @brief The order in which the symmetry set animation visits the points of the symmetry set. */
 let sortedSSIndices = null;
 
+/** @brief Orders the points of the symmetry set along its branches, or else by nearest neighbours. */
 function buildSortedSSIndices() {
     if (!cachedSSData || cachedSSData.length === 0) { sortedSSIndices = null; return; }
 
@@ -94,6 +104,7 @@ function buildSortedSSIndices() {
     sortedSSIndices = order;
 }
 
+/** @brief Advances the symmetry set animation, 5 points per frame. */
 function ssAnimLoop() {
     if (!ssAnimPlaying || !cachedSSData || cachedSSData.length === 0) return;
     if (!sortedSSIndices || sortedSSIndices.length !== cachedSSData.length) buildSortedSSIndices();
@@ -133,6 +144,7 @@ document.getElementById('ssAnimSlider').addEventListener('input', e => {
 });
 
 // ========== Radius Sweep ==========
+/** @brief Computes the radius sweep: the vineyards of the circles about vineyardCenter of radii radiusStart to radiusEnd, in radiusSteps steps. */
 async function computeRadiusSweep() {
     if (!vineyardCenter || !cachedCurveData || cachedCurveData.length === 0) {
         updateStatus('Need curve and center!');
@@ -238,6 +250,7 @@ async function computeRadiusSweep() {
     }
 }
 
+/** @brief Shows the current step of the radius sweep: its circle, its centers and its vineyard. */
 function updateRadiusSweepDisplay() {
     if (!radiusSweepData || !radiusSweepData.vineyards[radiusSweepIdx]) return;
     
@@ -268,8 +281,13 @@ function updateRadiusSweepDisplay() {
     // Don't update persistence diagram during radius sweep - only vineyard changes
 }
 
-// Shared 3D vineyard renderer for sweeps (radius sweep + spline sweep).
-// Preserves the current camera and updates in place, so animating never resets the view.
+/**
+ * @brief Draws the vineyard of a step of a sweep (radius or spline sweep), in place, keeping the camera, so that playing a sweep never resets the view.
+ * @param v The vineyard of the step.
+ * @param maxVal The largest value on the axes, the same for every step.
+ * @param titleText The title: the radius or the t of the step.
+ * @param titleColor The color of the title.
+ */
 function renderSweepVineyardPlot(v, maxVal, titleText, titleColor) {
     const mk = (arr, name, size, color, symbol) => ({
         x: (arr || []).map(d => d.birth),
@@ -330,12 +348,14 @@ function renderSweepVineyardPlot(v, maxVal, titleText, titleColor) {
     Plotly.react("vineyardPlot", [diagPoints, traceOrd0, traceRel0, traceExt0, traceOrd1, traceRel1, traceExt1], layout, { displayModeBar: false, responsive: true });
 }
 
+/** @brief Draws the vineyard of the current step of the radius sweep. */
 function updateRadiusSweepVineyardPlot() {
     if (!radiusSweepData || !radiusSweepData.vineyards[radiusSweepIdx]) return;
     const v = radiusSweepData.vineyards[radiusSweepIdx];
     renderSweepVineyardPlot(v, v.infinityY, "R = " + v.radius.toFixed(2), "#c084fc");
 }
 
+/** @brief Draws the H0 and H1 diagram of the current step of the radius sweep; unused, as the radius sweep shows only the vineyard. */
 function updateRadiusSweepPersistenceDiagram() {
     if (!radiusSweepData || !radiusSweepData.vineyards[radiusSweepIdx]) return;
     
@@ -400,12 +420,14 @@ function updateRadiusSweepPersistenceDiagram() {
     Plotly.newPlot('persistencePlot', [diagonal, infinityLine, traceH0, traceH1], layout, { displayModeBar: false, responsive: true });
 }
 
+/** @brief Stops playing the radius sweep. */
 function stopRadiusSweep() {
     radiusSweepPlaying = false;
     document.getElementById('playRadiusSweepBtn').innerText = '▶';
     document.getElementById('playRadiusSweepBtn').style.background = '';
 }
 
+/** @brief Plays the radius sweep, one step every 200 ms. */
 function radiusSweepAnimLoop() {
     if (!radiusSweepPlaying || !radiusSweepData) return;
     
@@ -490,12 +512,11 @@ document.getElementById('radiusSweepSlider').addEventListener('input', e => {
 
 
 // ========== Spline Sweep ==========
-// Sweeps the OBSERVATION LOOP: continuous deformation from a captured start loop
-// spline to a captured end loop spline. The curve stays fixed; the loop's control
-// points are blended per step, re-sampled into observation centers, and one
-// vineyard is computed per step. (Generalises the radius sweep, which only varies
-// the radius of a circular loop.)
+// Sweeps the OBSERVATION LOOP: continuous deformation from a captured start loop spline to a captured end loop spline.
+// The curve stays fixed; the loop's control points are blended per step, re-sampled into observation centers, and one vineyard is computed per step.
+// (Generalises the radius sweep, which only varies the radius of a circular loop.)
 
+/** @brief Shows whether the start and end loops of the spline sweep are captured, and whether their numbers of points match. */
 function updateSplineSweepStatus() {
     const sEl = document.getElementById('splineStartStatus');
     const eEl = document.getElementById('splineEndStatus');
@@ -520,7 +541,10 @@ function updateSplineSweepStatus() {
     }
 }
 
-// Snapshot the current custom observation loop (control points + open/closed flag).
+/**
+ * @brief A snapshot of the custom loop, for the spline sweep.
+ * @return `{ pts, isOpen }`, its points and whether it is open; null, with a message in the status bar, if there is no custom loop.
+ */
 function captureLoopForSweep() {
     if (vineyardLoopType !== 'custom') {
         updateStatus('Switch Loop to "Custom Spline" first');
@@ -536,6 +560,7 @@ function captureLoopForSweep() {
     };
 }
 
+/** @brief The points (1 - t) a + t b, point by point. */
 function lerpControlPoints(a, b, t) {
     const out = [];
     for (let i = 0; i < a.length; i++) {
@@ -544,8 +569,7 @@ function lerpControlPoints(a, b, t) {
     return out;
 }
 
-// Sample an interpolated loop into the observation centers used for the vineyard
-// (same density rule as buildObservationCenters' custom-loop branch).
+/** @brief The centers of the vineyard along the loop through pts, sampled as buildObservationCenters() samples the custom loop. */
 function loopCentersFromPoints(pts, isOpen) {
     const loopSamples = sampleLoopPoints(pts, isOpen, vineyardSamples * 10);
     const centers = [];
@@ -556,6 +580,7 @@ function loopCentersFromPoints(pts, isOpen) {
     return centers;
 }
 
+/** @brief Computes the spline sweep: the vineyards along the custom loop deformed from its start shape to its end shape, in splineSweepSteps steps. */
 async function computeSplineSweep() {
     if (!cachedCurveData || cachedCurveData.length === 0) {
         updateStatus('Need a curve first!');
@@ -653,6 +678,7 @@ async function computeSplineSweep() {
     }
 }
 
+/** @brief Shows the current step of the spline sweep: its loop and its vineyard. */
 function updateSplineSweepDisplay() {
     if (!splineSweepData || !splineSweepData.steps[splineSweepIdx]) return;
 
@@ -686,6 +712,7 @@ function updateSplineSweepDisplay() {
     renderSweepVineyardPlot(step, splineSweepData.infinityY, `t = ${step.t.toFixed(2)}`, '#38bdf8');
 }
 
+/** @brief Stops playing the spline sweep. */
 function stopSplineSweep() {
     splineSweepPlaying = false;
     const btn = document.getElementById('playSplineSweepBtn');
@@ -693,6 +720,7 @@ function stopSplineSweep() {
     btn.style.background = '';
 }
 
+/** @brief Plays the spline sweep, one step every 200 ms. */
 function splineSweepAnimLoop() {
     if (!splineSweepPlaying || !splineSweepData) return;
 

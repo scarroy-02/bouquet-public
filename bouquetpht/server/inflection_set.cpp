@@ -1,12 +1,8 @@
-// Inflection set of the PHT (cgal_surface.h): the parabolic curve, where K = 0, and its Gauss image.
-// K and the normals are at the vertices (estimate.cpp).
-// The zero set of the piecewise-linear interpolation of K is traced through the triangles whose
-// vertices change sign: one segment per such triangle, between the zero crossings on its two
-// edges, with the normals interpolated (and renormalized) at the crossings. The normals are the
-// points of the Gauss image; the inflection set on the sphere is that image and its antipode.
-// On an exact surface (an implicit preset, or the jet blend for "jets"), the segments
-// only give starting points: they are moved onto the exact curve, and the curves through them are
-// traced exactly (exact_curves.cpp).
+/**
+ * @file inflection_set.cpp
+ * @brief The inflection set (cgal_surface.h): the zero set of the piecewise-linear interpolation of K, one segment per triangle whose vertices change sign, with the normals interpolated at its ends.
+ *        On an exact surface, the segments only give starting points for the exact curves.
+ */
 
 #include "cgal_surface.h"
 #include "surface.h"
@@ -28,8 +24,7 @@ nlohmann::json inflection_set(const nlohmann::json& data) {
     if (std::isnan(K[i])) ++skipped;
     else if (K[i] < 0) ++negative;
   }
-  // Zero crossing on the edge ab, where K changes sign; computed from the lower vertex index, so
-  // that both triangles on the edge get exactly the same point and the segments join up
+  // Zero crossing on the edge ab, where K changes sign; computed from the lower vertex index, so that both triangles on the edge get exactly the same point and the segments join up
   auto crossing = [&](vertex_descriptor a, vertex_descriptor b) {
     if (b < a) std::swap(a, b);
     const double t = K[a] / (K[a] - K[b]);
@@ -62,9 +57,8 @@ nlohmann::json inflection_set(const nlohmann::json& data) {
     }
   }
 
-  // Exact surface: the segments only give starting points. Each of their ends is moved onto the
-  // exact parabolic curve by Newton's method (once: an end is shared by two triangles; in parallel),
-  // and the curves through these points are then traced exactly, with the exact normals
+  // Exact surface: the segments only give starting points.
+  // Each of their ends is moved onto the exact parabolic curve by Newton's method (once: an end is shared by two triangles; in parallel), and the curves through these points are then traced exactly, with the exact normals
   std::size_t dropped = 0, curves = 0;
   if (const ImplicitSurface* s = surface.get()) {
     const double h = PMP::average_edge_length(mesh);

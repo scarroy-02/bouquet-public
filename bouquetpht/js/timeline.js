@@ -1,12 +1,19 @@
-// ========== Timeline ==========
-// A ruler over the centers of the loop with a playhead on the current one.
-// Click or drag to scrub.
+/**
+ * @file timeline.js
+ * @brief The timeline: a ruler over the frames of the loop (its centers or directions), with a playhead on the current one.
+ *        Click or drag to scrub.
+ */
 
 const PAD = 12;   // px left/right of the first and last center
 const RULER = 16; // height of the numbered strip
 const PURPLE = '#a855f7';
 
+/** @brief The timeline, drawn on a canvas. */
 export class Timeline {
+    /**
+     * @param canvas The canvas to draw on.
+     * @param onScrub Called with the frame chosen by a click or a drag.
+     */
     constructor(canvas, onScrub) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
@@ -25,15 +32,20 @@ export class Timeline {
         new ResizeObserver(() => this.draw()).observe(canvas);
     }
 
+    /** @brief Sets the number of frames. */
     setCount(n) { this.count = n; this.draw(); }
+    /** @brief Moves the playhead to frame f. */
     setFrame(f) { this.frame = f; this.draw(); }
+    /** @brief Sets whether the vineyard is computed, shown as a bar under the ruler. */
     setComputed(on) { this.computed = on; this.draw(); }
 
+    /** @brief Horizontal position of frame f, in CSS px. */
     x(f) {
         const w = this.canvas.clientWidth;
         return PAD + (this.count > 1 ? f / (this.count - 1) : 0) * (w - 2 * PAD);
     }
 
+    /** @brief Calls onScrub with the frame nearest to the pointer. */
     scrub(e) {
         if (this.count === 0) return;
         const r = this.canvas.getBoundingClientRect();
@@ -41,6 +53,7 @@ export class Timeline {
         this.onScrub(Math.round(Math.min(Math.max(t, 0), 1) * (this.count - 1)));
     }
 
+    /** @brief Redraws the ruler, the computed range and the playhead. */
     draw() {
         const c = this.canvas, g = this.ctx, dpr = window.devicePixelRatio || 1;
         const w = c.clientWidth, h = c.clientHeight;

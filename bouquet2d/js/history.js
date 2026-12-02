@@ -1,4 +1,9 @@
-// ========== History ==========
+/**
+ * @file history.js
+ * @brief Undo: the states saved before each change.
+ */
+
+/** @brief Saves the curves, the vineyard center and the custom loop, for undo (at most MAX_HISTORY states). */
 function saveState() {
     const state = {
         curves: curves.map(curve => curve.map(p => new Point(p.x, p.y))),
@@ -11,6 +16,7 @@ function saveState() {
     if (historyStack.length > MAX_HISTORY) historyStack.shift();
 }
 
+/** @brief Restores the last saved state, and recomputes. */
 function performUndo() {
     if (historyStack.length === 0) return;
     const state = historyStack.pop();

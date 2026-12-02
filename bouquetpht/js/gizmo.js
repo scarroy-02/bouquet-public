@@ -1,7 +1,8 @@
-// ========== Axis Triad ==========
-// The world axes as seen from the camera, in the viewport corner. Click an axis
-// letter (or a hollow dot, for the negative direction) to look along it; drag
-// to orbit.
+/**
+ * @file gizmo.js
+ * @brief The axis triad in the corner of a view: the world axes as seen from the camera.
+ *        Clicking an axis letter, or a hollow dot for a negative axis, looks along it; dragging orbits.
+ */
 import * as THREE from 'three';
 
 const SIZE = 76; // CSS px
@@ -15,7 +16,12 @@ const AXES = [
     { dir: [0, 0, -1], label: '−Z', rgb: '79, 140, 255', neg: true },
 ];
 
+/** @brief The axis triad, drawn on a canvas. */
 export class NavGizmo {
+    /**
+     * @param canvas The canvas to draw on.
+     * @param callbacks `onSnap(dir)`: look along the axis dir; `onOrbit(dx, dy)`: orbit by a drag of (dx, dy) px; `onRedraw()`: redraw, when the hovered axis changes.
+     */
     constructor(canvas, { onSnap, onOrbit, onRedraw }) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
@@ -50,6 +56,7 @@ export class NavGizmo {
         canvas.addEventListener('pointerleave', () => { this.hover = null; onRedraw(); });
     }
 
+    /** @brief The axis under the pointer (the front-most one), or null. */
     hit(e) {
         const r = this.canvas.getBoundingClientRect();
         const x = e.clientX - r.left, y = e.clientY - r.top;
@@ -61,6 +68,7 @@ export class NavGizmo {
         return null;
     }
 
+    /** @brief Draws the axes as seen from the camera, back to front. */
     draw(camera) {
         const g = this.ctx, dpr = window.devicePixelRatio || 1, c = SIZE / 2;
         if (this.canvas.width !== SIZE * dpr) this.canvas.width = this.canvas.height = SIZE * dpr;

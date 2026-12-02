@@ -139,6 +139,33 @@ button, input, select { font: inherit; color: inherit; }
     border-color: rgba(220, 38, 38, 0.5);
 }
 
+/* Export menu, as in Bouquet2D (positioned under the Export button by js/export.js) */
+.export-menu {
+    display: none;
+    position: fixed;
+    background: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    min-width: 220px;
+    z-index: 9999;
+    overflow: hidden;
+}
+.export-menu.active { display: block; }
+.export-menu-item {
+    padding: 8px 12px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: background 0.15s;
+    color: var(--text-primary);
+}
+.export-menu-item:hover { background: rgba(79, 140, 255, 0.2); }
+.export-menu-divider {
+    height: 1px;
+    background: var(--border-color);
+    margin: 4px 0;
+}
+
 /* Collapsible Sections */
 .section { border-bottom: 1px solid var(--border-color); }
 .section-header {

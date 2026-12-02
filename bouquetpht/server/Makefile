@@ -1,19 +1,18 @@
 CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O3 -pthread
-# No fused multiply-adds, which clang makes by default where the CPU has them (Apple silicon): they round
-# a * b + c once, so the largest value could map just outside GUDHI's extended ranges and its pairs be lost.
-# "override", so that it stays when CXXFLAGS is given on the command line (the macOS build)
+# No fused multiply-adds, which clang makes by default where the CPU has them (Apple silicon): they round a * b + c once, so the largest value could map just outside GUDHI's extended ranges and its pairs be lost.
+# "override", so that it stays when CXXFLAGS is given on the command line.
 override CXXFLAGS += -ffp-contract=off
 INCLUDES := -Ithird_party/include
-# The surface computations and implicit.cpp need CGAL 6.2.1 (in /usr/local/include, before the system's CGAL 5.6) and Eigen;
-# jet_fitting.h also needs the CGAL jet fitting example code from ../curvature_stability.
+# The surface computations and implicit.cpp need CGAL 6.2.1 (CGAL_INCLUDE, searched before the system's older CGAL) and Eigen (EIGEN_INCLUDE).
+# jet_fitting.h also needs the code of CGAL's jet fitting example, in ../curvature_stability.
 CGAL_INCLUDE ?= /usr/local/include
 EIGEN_INCLUDE ?= /usr/include/eigen3
 CGAL_FLAGS := -I$(CGAL_INCLUDE) -I$(EIGEN_INCLUDE) -I../curvature_stability -DCGAL_EIGEN3_ENABLED
 LDLIBS := -lgmp -lmpfr
-# PORTABLE=1 (the desktop app's build, see desktop/): a server that needs no libraries beyond the system's.
-# CGAL then uses Boost.Multiprecision instead of GMP and MPFR (same results), and the C++ runtime is linked
-# in, except on macOS, where it is part of the system. Run "make clean" when switching.
+# PORTABLE=1 (the desktop app's build, see ../desktop/): a server that needs no libraries beyond the system's.
+# CGAL then uses Boost.Multiprecision instead of GMP and MPFR (same results), and the C++ runtime is linked in, except on macOS, where it is part of the system.
+# Run "make clean" when switching.
 ifdef PORTABLE
 CGAL_FLAGS += -DCGAL_DISABLE_GMP=1
 LDLIBS :=
@@ -21,8 +20,7 @@ ifneq ($(shell uname -s),Darwin)
 LDFLAGS += -static-libstdc++ -static-libgcc
 endif
 endif
-# Windows (MSYS2 MinGW): cpp-httplib needs Winsock and the Windows 10 API; CGAL's object files need the
-# big object format; link everything in, so that server.exe needs no MinGW DLLs
+# Windows (MSYS2 MinGW): cpp-httplib needs Winsock and the Windows 10 API, CGAL's object files need the big object format, and everything is linked in, so that server.exe needs no MinGW DLLs.
 ifeq ($(OS),Windows_NT)
 CXXFLAGS += -D_WIN32_WINNT=0x0A00 -Wa,-mbig-obj
 LDLIBS += -lws2_32

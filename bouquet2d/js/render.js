@@ -1,5 +1,14 @@
+/**
+ * @file render.js
+ * @brief Recomputes the sets when the curves change, and draws the canvas.
+ */
+
 // ========== Computation ==========
 let computeTimer = null;
+/**
+ * @brief Recomputes the samples and the sets after a change, and redraws; a curve read from a CSV file is only redrawn.
+ * @param fullCompute Whether to compute the symmetry set too, after 10 ms (changes come in bursts); otherwise only the samples and the focal set are computed, and the symmetry set is dropped.
+ */
 function triggerComputation(fullCompute = true) {
     if (fixedCurveMode) {
         draw();
@@ -28,14 +37,16 @@ function triggerComputation(fullCompute = true) {
     }, 10);
 }
 
+/** @brief The line thickness chosen with the Line slider, for the canvas and its exports. */
 function getLineThickness() {
     const el = document.getElementById('exportLineThickness');
     return el ? (parseFloat(el.value) || 1) : 1;
 }
 
-// Draw birth/death persistence circles for the current vineyard center onto a
-// world-space-transformed context (live canvas or export). Independent of the
-// Observation Loop toggle; controlled only by the Birth/Death Circles toggle.
+/**
+ * @brief Draws, about the current center of the vineyard, the circles whose squared radii are the birth (solid) and the death (dashed) of each of its pairs, in the colors of their types.
+ *        It draws on a context in world coordinates (the canvas or an export), when Birth/Death Circles is on.
+ */
 function drawBirthDeathCircles(targetCtx) {
     if (!document.getElementById('showBirthDeathCircles').checked || !vineyardData ||
         vineyardCenters.length === 0 || vineyardAnimIdx >= vineyardCenters.length) return;
@@ -79,6 +90,7 @@ function drawBirthDeathCircles(targetCtx) {
 }
 
 // ========== Drawing ==========
+/** @brief Draws the canvas: the curves and their points, the focal and symmetry sets, the animations, the observation loop with its centers, and the birth and death circles. */
 function draw() {
     const lineT = getLineThickness();
     // Theme-aware colors
@@ -399,8 +411,7 @@ function draw() {
         }
     }
 
-    // Current vineyard position marker (+ distance fan) — drawn independently of
-    // the Observation Loop toggle, so the yellow point stays when the loop is hidden.
+    // Current vineyard position marker (+ distance fan) - drawn independently of the Observation Loop toggle, so the yellow point stays when the loop is hidden.
     if (vineyardCenters.length > 0 && vineyardAnimIdx < vineyardCenters.length) {
         const curr = vineyardCenters[vineyardAnimIdx];
         ctx.fillStyle = '#fbbf24';
@@ -421,7 +432,7 @@ function draw() {
         }
     }
 
-    // Birth/Death circles — drawn independently of the Observation Loop toggle
+    // Birth/Death circles - drawn independently of the Observation Loop toggle
     drawBirthDeathCircles(ctx);
 
     if (document.getElementById('showControls').checked) {

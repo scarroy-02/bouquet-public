@@ -1,3 +1,8 @@
+/**
+ * @file io.js
+ * @brief Files and the vineyard's controls: saving and loading figures (.sspl), reading a curve from a CSV file, the observation loop, and playing the vineyard.
+ */
+
 // ========== Save / Load Spline Configuration ==========
 document.getElementById('saveFigBtn').addEventListener('click', () => {
     const data = {
@@ -70,6 +75,7 @@ document.getElementById('csvFileInput').addEventListener('change', (e) => {
     e.target.value = '';
 });
 
+/** @brief Reads the points of a CSV file, whose header row names the x and y columns. */
 function parseCSV(csvText) {
     const lines = csvText.trim().split('\n');
     if (lines.length < 2) throw new Error('CSV must have header and data rows');
@@ -100,6 +106,10 @@ function parseCSV(csvText) {
     return points;
 }
 
+/**
+ * @brief Makes the points of a CSV file the samples of a curve, with tangents and curvatures by finite differences (no spline), and computes its sets.
+ *        The curve cannot be edited (fixed curve mode).
+ */
 function loadCSVCurve(points) {
     saveState();
 
@@ -139,8 +149,7 @@ function loadCSVCurve(points) {
         const Nx = -Ty;
         const Ny = Tx;
 
-        // Curvature from second difference (skip endpoints in open mode — no
-        // meaningful 2nd derivative there).
+        // Curvature from second difference (skip endpoints in open mode - no meaningful 2nd derivative there).
         let curvature = 0;
         if (!(isOpen && (i === 0 || i === n - 1))) {
             const ddx = next.x - 2*curr.x + prev.x;
@@ -267,7 +276,7 @@ document.getElementById('vineyardLoopType').addEventListener('change', e => {
     draw();
 });
 
-// Keep the Draw Loop button's label + active state in sync with drawing mode.
+/** @brief Shows on the Draw Loop button whether the loop is being drawn. */
 function updateDrawLoopBtn() {
     const btn = document.getElementById('drawLoopBtn');
     btn.classList.toggle('active', customLoopMode);
@@ -300,6 +309,7 @@ document.getElementById('customLoopOpen').addEventListener('change', e => {
     draw();
 });
 
+/** @brief Shows the number of points of the custom loop, which needs 3. */
 function updateLoopStatus() {
     const status = document.getElementById('loopStatus');
     if (customLoopPoints.length === 0) {
@@ -314,13 +324,15 @@ function updateLoopStatus() {
     }
 }
 
-// Sample points along the current custom loop spline.
+/** @brief Points along the custom loop: numSamples of them, as sampleLoopPoints() gives them. */
 function sampleCustomLoop(numSamples) {
     return sampleLoopPoints(customLoopPoints, !!customLoopOpen, numSamples);
 }
 
-// Sample a loop spline from an arbitrary set of control points, so callers (e.g.
-// the spline sweep) can sample interpolated loops that aren't the current one.
+/**
+ * @brief Points along the spline through pts, closed or open: numSamples of them, and the end point of an open loop.
+ *        The spline sweep samples its interpolated loops with it, as well as the custom loop.
+ */
 function sampleLoopPoints(pts, isOpen, numSamples) {
     if (!pts || pts.length < 3) return [];
 
@@ -363,7 +375,6 @@ function sampleLoopPoints(pts, isOpen, numSamples) {
     return samples;
 }
 
-// Compute vineyard along custom loop
 // draw() is in render.js, which loads after this file, so it is looked up when the event fires
 ['showCurve', 'showControls', 'showFocal', 'showSS', 'showVineyardCircle', 'showSweepPreview', 'showBirthDeathCircles'].forEach(id => {
     document.getElementById(id).addEventListener('change', () => draw());
@@ -378,6 +389,7 @@ document.getElementById('showPD').addEventListener('change', e => {
 });
 
 let vineyardExpanded = false;
+/** @brief Resets the size and the position that dragging or resizing gave a panel. */
 function clearPanelInlineSize(panel) {
     panel.style.width = '';
     panel.style.height = '';
@@ -432,6 +444,7 @@ document.getElementById('expandPDBtn')?.addEventListener('click', () => {
     }, 350);
 });
 
+/** @brief Stops playing the vineyard, and goes back to its first center. */
 function stopVineyardAnim() {
     vineyardAnimPlaying = false;
     vineyardAnimIdx = 0;
@@ -444,6 +457,7 @@ function stopVineyardAnim() {
     draw();
 }
 
+/** @brief Plays the vineyard, one center every 50 ms, updating the diagram, the vineyard and the canvas. */
 function vineyardAnimLoop() {
     if (!vineyardAnimPlaying || !vineyardCenters.length) return;
     

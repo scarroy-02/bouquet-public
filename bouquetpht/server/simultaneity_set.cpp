@@ -1,11 +1,9 @@
-// Simultaneity set of the PHT: the directions v for which two critical points of the height have the
-// same value, i.e. the normals of the planes tangent to the surface at two points. Every vertex is
-// mapped to its tangent plane (N, <p - o, N>) in S^2 x R, the image triangles are put in R^3 by
-// (v, d) -> (R + d) v together with their antipodal copy, and CGAL's PMP::self_intersections finds
-// where the image crosses itself.
-// On an exact surface (an implicit preset, or the jet blend for "jets"), the crossings
-// only give starting points: they are moved onto exact pairs, and the curves of pairs through them
-// are traced exactly (exact_curves.cpp).
+/**
+ * @file simultaneity_set.cpp
+ * @brief The simultaneity set (cgal_surface.h), where the image of the surface in the space of tangent planes crosses itself.
+ *        Every vertex is mapped to its tangent plane (N, <p - o, N>) in S^2 x R, and the image triangles are put in R^3 by (v, d) -> (R + d) v, with an antipodal copy; CGAL then finds the crossings.
+ *        On an exact surface, the crossings only give starting points for the exact curves of pairs.
+ */
 
 #include "cgal_surface.h"
 #include "surface.h"
@@ -29,9 +27,7 @@ nlohmann::json simultaneity_set(const nlohmann::json& data) {
   const auto N = estimate(mesh, data, surface.get()).N;
   const std::size_t n = num_vertices(mesh);
 
-  // Phi(p) = (N(p), d(p)), d(p) = <p - o, N(p)>; o = the centroid of the vertices (any origin gives
-  // the same set; a central one keeps |d| small, so the linear image triangles stay close to the
-  // true image)
+  // Phi(p) = (N(p), d(p)), d(p) = <p - o, N(p)>; o = the centroid of the vertices (any origin gives the same set; a central one keeps |d| small, so the linear image triangles stay close to the true image)
   std::vector<Kernel::Vector_3> normal(n);
   std::vector<double> d(n);
   std::vector<bool> valid(n);
@@ -48,8 +44,7 @@ nlohmann::json simultaneity_set(const nlohmann::json& data) {
   const double h = PMP::average_edge_length(mesh);
   const double R = 2 * D + h;  // R > |d|, so the shell embedding below is one-to-one
 
-  // The image in S^2 x R, embedded in R^3 by (v, d) -> (R + d) v, as a triangle mesh: copy 0 is
-  // Phi(M), copy 1 the same tangent planes written as (-N, -d), for pairs with opposite normals
+  // The image in S^2 x R, embedded in R^3 by (v, d) -> (R + d) v, as a triangle mesh: copy 0 is Phi(M), copy 1 the same tangent planes written as (-N, -d), for pairs with opposite normals
   std::vector<std::array<vertex_descriptor, 3>> tri;
   for (auto f : faces(mesh)) {
     std::array<vertex_descriptor, 3> t;
@@ -94,9 +89,8 @@ nlohmann::json simultaneity_set(const nlohmann::json& data) {
   };
 
   const ImplicitSurface* exact = surface.get();
-  // Exact surface: the crossings only give starting points. Each end of a crossing segment becomes
-  // an exact pair by Newton's method (once: an end is shared by two segments; in parallel), and the
-  // curves through these pairs are then traced exactly (trace_pairs)
+  // Exact surface: the crossings only give starting points.
+  // Each end of a crossing segment becomes an exact pair by Newton's method (once: an end is shared by two segments; in parallel), and the curves through these pairs are then traced exactly (trace_pairs)
   std::map<std::array<long long, 3>, Vector6d> seeds;
   std::vector<double> directions, first, second;
   std::size_t segments = 0, folds = 0, dropped = 0;
@@ -178,8 +172,7 @@ nlohmann::json simultaneity_set(const nlohmann::json& data) {
   if (segments > max_segments)
     throw std::invalid_argument("the simultaneity set has " + std::to_string(segments) + " segments, more than the " +
                                 std::to_string(max_segments) + " that can be shown; try a coarser mesh");
-  // Single precision is plenty for estimated sets and keeps large ones small; exact ones are sent
-  // in full
+  // Single precision is plenty for estimated sets and keeps large ones small; exact ones are sent in full
   const auto out = [&](const std::vector<double>& a) {
     return exact ? nlohmann::json(a) : nlohmann::json(std::vector<float>(a.begin(), a.end()));
   };

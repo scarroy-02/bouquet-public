@@ -1,8 +1,9 @@
-// ========== Vineyard & Persistence Diagram (Plotly) ==========
-// Same encoding as Bouquet2D, with H₂ and H₃ added: one color per (kind,
-// dimension), marker shape by kind (circle Ordinary, square Relative, diamond
-// Extended).
+/**
+ * @file plots.js
+ * @brief The vineyard (3D) and the persistence diagram (2D), drawn with Plotly: one color per kind and dimension of pairs, and the marker's shape by kind (circle ordinary, square relative, diamond extended).
+ */
 
+/** @brief The series of pairs: one per kind (ordinary, relative, extended) and dimension (0 to 3). */
 export const SERIES = [
     { key: 'ord0', kind: 'ord', dim: 0, name: 'Ord H₀', color: '#ef4444' },
     { key: 'rel0', kind: 'rel', dim: 0, name: 'Rel H₀', color: '#f97316' },
@@ -27,8 +28,12 @@ const CONFIG = { displayModeBar: false, responsive: true };
 
 let nextId = 0;
 
-// Group the server's pairs by series (vineyard traces) and by center (the
-// diagram of each frame).
+/**
+ * @brief Groups the server's pairs by series (the traces of the vineyard) and by frame (the diagram of each center or direction).
+ * @param raw The response of computeVineyardAPI() (api.js).
+ * @param centers The centers or directions of the frames.
+ * @return The vineyard, `{ id, frames, centers, series, byFrame, lo, hi, minValue, maxValue }`, with [lo, hi] the range of values plotted.
+ */
 export function buildVineyard(raw, centers) {
     const series = {};
     const byFrame = centers.map(() => []);
@@ -47,26 +52,34 @@ export function buildVineyard(raw, centers) {
     return { id: ++nextId, frames: centers.length, centers, series, byFrame, lo, hi, minValue: raw.minValue, maxValue: raw.maxValue };
 }
 
-// Plot range [lo, hi] of the function values, with a margin.
+/** @brief Plot range [lo, hi] of the function values, with a margin. */
 function valueRange(vy) {
     const pad = 0.05 * (vy.hi - vy.lo || 1);
     return [vy.lo < 0 ? vy.lo - pad : vy.lo, vy.hi + pad];
 }
 
+/** @brief Whether a series passes the dimension and kind filters. */
 const shown = (s, filters) => filters.dims[s.dim] && filters.kinds[s.kind];
 
-// Pairs at least as persistent as the threshold (a fraction of the largest value).
+/** @brief The pairs at least as persistent as the threshold, a fraction of the range of values. */
 export const persistent = (pts, vy, filters) => {
     const min = filters.minPersistence * (vy.hi - vy.lo);
     return min > 0 ? pts.filter(p => p.persistence >= min) : pts;
 };
 
+/** @brief Coordinates of the shown pairs of one frame, the highlighted slice of the vineyard. */
 function currentPoints(vy, frame, filters) {
     const pts = persistent(vy.byFrame[frame], vy, filters).filter(p => shown(p.s, filters));
     return { x: pts.map(p => p.birth), y: pts.map(p => p.death), z: pts.map(() => frame) };
 }
 
-// Diagrams stacked along the loop: x = birth, y = death, z = time (center index).
+/**
+ * @brief Draws the vineyard: the diagrams stacked along the loop, with x = birth, y = death and z = time (the index of the frame), and the pairs of the current frame highlighted.
+ * @param div The plot's element.
+ * @param vy The vineyard, from buildVineyard().
+ * @param frame The current frame.
+ * @param filters `{ dims, kinds, minPersistence }`: the dimensions and kinds of pairs shown, and the persistence threshold.
+ */
 export function renderVineyard(div, vy, frame, filters) {
     const [lo, hi] = valueRange(vy);
     const last = Math.max(vy.frames - 1, 1);
@@ -128,13 +141,13 @@ export function renderVineyard(div, vy, frame, filters) {
     Plotly.react(div, [diagonal, ...traces, current], layout, CONFIG);
 }
 
-// Move the highlighted slice of the vineyard to another frame.
+/** @brief Moves the highlighted slice of the vineyard to another frame; arguments as for renderVineyard(). */
 export function updateVineyardFrame(div, vy, frame, filters) {
     const p = currentPoints(vy, frame, filters);
     Plotly.restyle(div, { x: [p.x], y: [p.y], z: [p.z] }, [CURRENT_TRACE]);
 }
 
-// Extended persistence diagram of one center.
+/** @brief Draws the extended persistence diagram of one frame; arguments as for renderVineyard(). */
 export function renderPD(div, vy, frame, filters) {
     const [lo, hi] = valueRange(vy);
     const pts = persistent(vy.byFrame[frame], vy, filters);
@@ -182,6 +195,7 @@ export function renderPD(div, vy, frame, filters) {
     Plotly.react(div, [diagonal, ...traces], layout, CONFIG);
 }
 
+/** @brief Removes the plot from its element. */
 export function clearPlot(div) {
     Plotly.purge(div);
 }

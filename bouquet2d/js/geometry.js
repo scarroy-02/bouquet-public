@@ -1,4 +1,14 @@
+/**
+ * @file geometry.js
+ * @brief The splines through the points of the curves, and their symmetry set and focal set.
+ */
+
 // ========== B-Spline ==========
+/**
+ * @brief Control points of the closed uniform cubic B-spline through points: the solution of C[i-1] + 4 C[i] + C[i+1] = 6 P[i], by 20 Gauss-Seidel sweeps from C = P.
+ * @param points The points P; fewer than 3 are returned as they are.
+ * @return The control points C.
+ */
 function solveControlPoints(points) {
     const n = points.length;
     if (n < 3) return points;
@@ -28,10 +38,11 @@ function solveControlPoints(points) {
     return Array.from({length: n}, (_, i) => new Point(solX[i], solY[i]));
 }
 
-// Natural cubic B-spline interpolation for an open curve.
-// Endpoints pinned: C[0] = P[0], C[n-1] = P[n-1].
-// Interior knots: C[i-1] + 4*C[i] + C[i+1] = 6*P[i]   (i = 1..n-2)
-// Phantom controls used at draw time: C[-1] = 2*C[0]-C[1], C[n] = 2*C[n-1]-C[n-2].
+/**
+ * @brief Control points of the natural cubic B-spline through the points of an open curve, by 30 Gauss-Seidel sweeps.
+ *        The ends are pinned, C[0] = P[0] and C[n-1] = P[n-1], and C[i-1] + 4 C[i] + C[i+1] = 6 P[i] for i = 1, ..., n-2.
+ *        The spline adds the phantom controls C[-1] = 2 C[0] - C[1] and C[n] = 2 C[n-1] - C[n-2].
+ */
 function solveControlPointsOpen(points) {
     const n = points.length;
     if (n < 3) return points;
@@ -48,6 +59,7 @@ function solveControlPointsOpen(points) {
     return Array.from({ length: n }, (_, i) => new Point(solX[i], solY[i]));
 }
 
+/** @brief Point at t in [0, 1] of the uniform cubic B-spline piece with control points p0, ..., p3. */
 function bSplineEval(p0, p1, p2, p3, t) {
     const t2 = t*t, t3 = t2*t;
     const b0 = (-t3 + 3*t2 - 3*t + 1)/6;
@@ -57,6 +69,7 @@ function bSplineEval(p0, p1, p2, p3, t) {
     return new Point(p0.x*b0 + p1.x*b1 + p2.x*b2 + p3.x*b3, p0.y*b0 + p1.y*b1 + p2.y*b2 + p3.y*b3);
 }
 
+/** @brief First derivative at t of the B-spline piece. */
 function bSplineDeriv1(p0, p1, p2, p3, t) {
     const t2 = t*t;
     const d0 = (-3*t2 + 6*t - 3)/6;
@@ -66,6 +79,7 @@ function bSplineDeriv1(p0, p1, p2, p3, t) {
     return new Point(p0.x*d0 + p1.x*d1 + p2.x*d2 + p3.x*d3, p0.y*d0 + p1.y*d1 + p2.y*d2 + p3.y*d3);
 }
 
+/** @brief Second derivative at t of the B-spline piece. */
 function bSplineDeriv2(p0, p1, p2, p3, t) {
     const dd0 = (-6*t + 6)/6;
     const dd1 = (18*t - 12)/6;
@@ -74,8 +88,14 @@ function bSplineDeriv2(p0, p1, p2, p3, t) {
     return new Point(p0.x*dd0 + p1.x*dd1 + p2.x*dd2 + p3.x*dd3, p0.y*dd0 + p1.y*dd1 + p2.y*dd2 + p3.y*dd3);
 }
 
-// Sample one curve's spline from its control points. Extracted from computeSplineData
-// so callers (e.g. the spline sweep) can build data for arbitrary control points.
+/**
+ * @brief Samples the spline through the points of one curve.
+ * @param pts The points of the curve.
+ * @param isOpen Whether the curve is open.
+ * @param curveId The index of the curve, stored in each sample.
+ * @param budget The number of samples, shared equally among the pieces of the spline.
+ * @return The samples, `{ p, T, N, curvature, curveId }`, with T and N the unit tangent and normal.
+ */
 function splineDataForControlPoints(pts, isOpen, curveId, budget) {
     const out = [];
     if (!pts || pts.length < 3) return out;
@@ -113,8 +133,7 @@ function splineDataForControlPoints(pts, isOpen, curveId, budget) {
         }
     }
 
-    // For open curves, add the t=1 endpoint of the final segment
-    // so the sample list reaches the last data point.
+    // For open curves, add the t=1 endpoint of the final segment so the sample list reaches the last data point.
     if (isOpen) {
         const i = numSegments - 1;
         const p0 = drawC[i], p1 = drawC[i+1], p2 = drawC[i+2], p3 = drawC[i+3];
@@ -134,6 +153,7 @@ function splineDataForControlPoints(pts, isOpen, curveId, budget) {
     return out;
 }
 
+/** @brief Samples the splines of all the curves: SAMPLING_DENSITY samples in all, shared equally among the curves. */
 function computeSplineData() {
     const allData = [];
     const budgetAll = Math.floor(SAMPLING_DENSITY / Math.max(1, curves.length));
@@ -146,7 +166,14 @@ function computeSplineData() {
     return allData;
 }
 
-// ========== Symmetry Set ========== (new version)
+// ========== Symmetry Set ==========
+/**
+ * @brief The symmetry set of the curves: the centers of the circles tangent to them at two points, of one curve or of two.
+ *        The zero sets of F+-(a, b) = (p_a - p_b) . (T_a +- T_b) over the pairs of samples are traced by marching squares, and each crossing is lifted to the center of its circle.
+ * @param data The samples of the splines (computeSplineData()).
+ * @param stepSize Every stepSize-th sample is used.
+ * @return The centers `{ x, y, r, i1, i2, edgeKey }`, with `branches`, the polylines they form.
+ */
 function computeSymmetrySet(data, stepSize) {
     const out = [];
     out.branches = [];
@@ -187,6 +214,7 @@ function computeSymmetrySet(data, stepSize) {
 
 // --- helpers --------------------------------------------------------------
 
+/** @brief F+ and F- at the pair of samples (ia, ib): (p_a - p_b) . (T_a + T_b) and (p_a - p_b) . (T_a - T_b). */
 function _ssEvalF(data, ia, ib) {
     const pa = data[ia].p, pb = data[ib].p, Ta = data[ia].T, Tb = data[ib].T;
     const dx = pa.x - pb.x, dy = pa.y - pb.y;
@@ -196,12 +224,15 @@ function _ssEvalF(data, ia, ib) {
     };
 }
 
+/** @brief T_i . T_j, the cosine of the angle between the tangents at two samples. */
 function _ssDotT(data, i, j) {
     return data[i].T.x * data[j].T.x + data[i].T.y * data[j].T.y;
 }
 
-// Marching-squares 16-case lookup, with saddle-point resolution for cases 5/10.
-// Returns up to two segments, each a pair of {edge, alpha}.
+/**
+ * @brief Marching squares on one cell, from the values at its corners (a, b), (a+1, b), (a+1, b+1), (a, b+1), with the saddles (cases 5 and 10) decided by the mean of the corners.
+ * @return Up to two segments, each a pair of crossings `{ edge, alpha }`, alpha the position of the crossing along the edge.
+ */
 function _ssMarch(f00, f10, f11, f01) {
     const b = ((f00 > 0) ? 1 : 0) | ((f10 > 0) ? 2 : 0) | ((f11 > 0) ? 4 : 0) | ((f01 > 0) ? 8 : 0);
     const ia = (u, v) => u / (u - v);
@@ -231,10 +262,12 @@ function _ssMarch(f00, f10, f11, f01) {
     return [];
 }
 
-// Lift an edge zero-crossing to a symmetry-set center. Linearly interpolates
-// position, renormalises tangent, derives normal, then solves for lambda via
-//   sigma = +1 (F_+ = 0):  lambda (N_a + N_b) = P_b - P_a   (opposite normals)
-//   sigma = -1 (F_- = 0):  lambda (N_a - N_b) = P_b - P_a   (same-sign normals)
+/**
+ * @brief Lifts a crossing on an edge of a cell to the center of a circle of the symmetry set.
+ *        The point and the tangent are interpolated linearly along the edge (the tangent renormalized, the normal derived from it), and lambda solves lambda (N_a + sigma N_b) = P_b - P_a in least squares.
+ *        sigma = +1 for F+ = 0 (opposite normals), and -1 for F- = 0 (same-sign normals).
+ * @return `{ x, y, r, i1, i2, edgeKey }`, with edgeKey naming the edge, for stitching; null if lambda is undefined or beyond LAMBDA_MAX, or if the circle cannot span the chord.
+ */
 function _ssLift(data, idxA, idxB, nA, nB, a, b, edge, alpha, sigma) {
     const a1 = (a + 1) % nA, b1 = (b + 1) % nB;
     let ia0, ia1, ib0, ib1, ta, tb;
@@ -282,7 +315,7 @@ function _ssLift(data, idxA, idxB, nA, nB, a, b, edge, alpha, sigma) {
     return { x: cx, y: cy, r, i1: ia0, i2: ib0, edgeKey };
 }
 
-// Walk segments sharing edge keys into polylines.
+/** @brief Joins the segments that share an edge key into polylines. */
 function _ssStitch(segments) {
     if (segments.length === 0) return [];
     const edgeMap = new Map();
@@ -329,6 +362,11 @@ function _ssStitch(segments) {
     return branches;
 }
 
+/**
+ * @brief The symmetry set of one curve: marching squares on the pairs of its samples idx.
+ *        For a closed curve, it uses the cells (a, b) with MIN_ARC < (a - b) mod n <= n/2 at every corner, and for an open one those with b - a > MIN_ARC, MIN_ARC being 2% of the samples (at least 3).
+ * @return The polylines, those of F+ then those of F-.
+ */
 function _ssTraceSelf(data, idx, isOpen) {
     const n = idx.length;
     if (n < 10) return [];
@@ -359,8 +397,7 @@ function _ssTraceSelf(data, idx, isOpen) {
             }
             if (!ok) continue;
 
-            // Tangent-parallelism guards (skip cells where F is ill-conditioned):
-            //   F_+ misbehaves when T_a ~ -T_b,  F_- when T_a ~ +T_b.
+            // Tangent-parallelism guards (skip cells where F is ill-conditioned): F_+ misbehaves when T_a ~ -T_b, and F_- when T_a ~ +T_b.
             const d00 = _ssDotT(data, idx[a],  idx[b]);
             const d10 = _ssDotT(data, idx[a1], idx[b]);
             const d11 = _ssDotT(data, idx[a1], idx[b1]);
@@ -393,6 +430,10 @@ function _ssTraceSelf(data, idx, isOpen) {
     return [..._ssStitch(segsP), ..._ssStitch(segsM)];
 }
 
+/**
+ * @brief The symmetry set between two curves: marching squares on all the pairs of their samples idxA and idxB.
+ * @return The polylines, those of F+ then those of F-.
+ */
 function _ssTraceCross(data, idxA, idxB, openA, openB) {
     const nA = idxA.length, nB = idxB.length;
     if (nA < 4 || nB < 4) return [];
@@ -437,15 +478,12 @@ function _ssTraceCross(data, idxA, idxB, openA, openB) {
 }
 
 // ========== Focal Set ==========
-// The evolute (focal set) of a plane curve gamma is the map
-//   gamma(t) → gamma(t) + N(t)/kappa(t).
-// Since it is parametrised by t alone, we do not need marching squares — we
-// just walk curve samples, split at inflections (kappa sign change) and at
-// near-flat regions (|kappa| tiny), and stitch the rest into polylines.
-//
-// Return shape is identical to computeSymmetrySet: a flat array of
-// {x, y, i, r, k} with a `.branches` property (array of polylines). Each
-// polyline that fully closes carries `.closed = true`.
+/**
+ * @brief The focal set (evolute) of the curves: gamma(t) + N(t)/kappa(t) at every sample.
+ *        The samples are walked in order, and the branches split at inflections (where kappa changes sign), at nearly flat points (|kappa| < 1/R_MAX), and at jumps longer than the diagonal of the bounding box of the curves.
+ * @param data The samples of the splines (computeSplineData()).
+ * @return The points `{ x, y, i, r, k }`, with `branches`, the polylines, as for computeSymmetrySet(); a polyline that closes up has `closed` set.
+ */
 function computeFocalSet(data) {
     const out = [];
     out.branches = [];
@@ -459,9 +497,7 @@ function computeFocalSet(data) {
         groups.get(cId).push(i);
     }
 
-    // Reference scale: any focal-point jump larger than the curve bounding-box
-    // diagonal is almost certainly a near-inflection artefact and should cut
-    // the branch.
+    // Reference scale: any focal-point jump larger than the curve bounding-box diagonal is almost certainly a near-inflection artefact and should cut the branch.
     let minX =  Infinity, maxX = -Infinity, minY =  Infinity, maxY = -Infinity;
     for (const d of data) {
         if (d.p.x < minX) minX = d.p.x;

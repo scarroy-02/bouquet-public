@@ -1,8 +1,13 @@
-// ========== Presets ==========
-// Presets with `file` are files in assets/, loaded as if opened (main.js), as in Bouquet2D; `lift`
-// puts a plane curve on the paraboloid z = lift (x² + y²), `method` selects a method. Presets with
-// `implicit` are surfaces F = 0 that the server meshes (CGAL Mesh_3) and for which it computes the
-// inflection and simultaneity sets exactly, from F.
+/**
+ * @file presets.js
+ * @brief The shapes of the Preset menu.
+ */
+
+/**
+ * @brief The presets, by name.
+ *        `file`: a file of assets/, opened as if loaded by the user, with `lift` to put a plane curve on the paraboloid z = lift (x^2 + y^2) and `method` to select a method.
+ *        `implicit`: a surface F = 0, which the server meshes (CGAL Mesh_3) and whose inflection and simultaneity sets it computes exactly, from F.
+ */
 export const PRESETS = {
     ellipsoid: { file: 'assets/ellipsoid.obj' },
     torus: { file: 'assets/torus.obj' },
@@ -24,5 +29,5 @@ export const PRESETS = {
     tanglecube: { label: 'Tanglecube', implicit: 'tanglecube' },
 };
 
-// Mesh level of the implicit presets: level 4 is the default, and each level up halves the facet size.
+/** @brief Mesh levels of the implicit presets; each level up halves the facet size. */
 export const RESOLUTION = { min: 3, max: 6, default: 4 };

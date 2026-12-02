@@ -1,13 +1,19 @@
-// ========== UI Widgets: collapsible sections, floating panels ==========
-// Same behavior as Bouquet2D's sidebar sections and plot windows.
+/**
+ * @file ui.js
+ * @brief Collapsible sidebar sections, and floating panels that can be moved and resized.
+ */
 
+/** @brief Makes every sidebar section collapse and expand when its header is clicked. */
 export function initSections() {
     for (const header of document.querySelectorAll('.section-header')) {
         header.addEventListener('click', () => header.parentElement.classList.toggle('collapsed'));
     }
 }
 
-// Switch a panel to fixed positioning at its current place, so it can move freely.
+/**
+ * @brief Switches a panel to fixed positioning at its current place, so it can move freely.
+ * @return Its bounding rectangle.
+ */
 function detach(panel) {
     const rect = panel.getBoundingClientRect();
     Object.assign(panel.style, {
@@ -16,6 +22,7 @@ function detach(panel) {
     return rect;
 }
 
+/** @brief Lets a floating panel be moved by dragging its header. */
 export function makePanelDraggable(panel) {
     const header = panel.querySelector('.float-panel-header');
     header.addEventListener('mousedown', e => {
@@ -38,6 +45,7 @@ export function makePanelDraggable(panel) {
     });
 }
 
+/** @brief Lets a floating panel be resized by its edge and corner handles, down to 220 x 180 px. */
 export function makePanelResizable(panel) {
     const MIN_W = 220, MIN_H = 180;
     for (const handle of panel.querySelectorAll('.resize-handle')) {

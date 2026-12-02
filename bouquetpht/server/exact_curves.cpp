@@ -1,7 +1,8 @@
-// The exact curves on an implicit surface F = 0 (surface.h), from points near them: Newton's method
-// onto the parabolic curve {F = 0, K = 0} (inflection set), and onto the pairs (p, q) with
-// F(p) = F(q) = 0, grad F(p) parallel to grad F(q) and <p - q, grad F(p)> = 0 (simultaneity set);
-// then the curves through these points, by continuation.
+/**
+ * @file exact_curves.cpp
+ * @brief The exact curves on an implicit surface F = 0 (surface.h), by Newton's method and continuation.
+ *        The inflection set comes from the parabolic curve {F = 0, K = 0}, and the simultaneity set from the pairs (p, q) with F(p) = F(q) = 0, grad F(p) parallel to grad F(q) and <p - q, grad F(p)> = 0.
+ */
 
 #include "surface.h"
 
@@ -13,8 +14,10 @@
 
 namespace {
 
-// grad K by central differences: K itself is exact, so this only affects the speed of Newton's
-// method and the direction of the predictor steps
+/**
+ * @brief grad K by central differences.
+ *        K itself is exact, so this only affects the speed of Newton's method and the direction of the predictor steps.
+ */
 Eigen::Vector3d curvature_gradient(const ImplicitSurface& s, const Eigen::Vector3d& x) {
   const double h = 1e-6 * s.radius;
   Eigen::Vector3d gK;
@@ -28,9 +31,10 @@ Eigen::Vector3d curvature_gradient(const ImplicitSurface& s, const Eigen::Vector
 using PairResidual = Eigen::Matrix<double, 5, 1>;
 using PairJacobian = Eigen::Matrix<double, 5, 6>;
 
-// The equations of a pair (p, q) with equal tangent planes, and their Jacobian in (p, q):
-// F(p) = F(q) = 0, grad F(q) parallel to grad F(p), <p - q, grad F(p)> = 0. The parallel condition
-// is taken in the plane normal to grad F(p) (2 equations), so the 5 equations are independent.
+/**
+ * @brief The equations of a pair (p, q) with equal tangent planes, and their Jacobian in (p, q): F(p) = F(q) = 0, grad F(q) parallel to grad F(p) and <p - q, grad F(p)> = 0.
+ *        The parallel condition is taken in the plane normal to grad F(p) (2 equations), so that the 5 equations are independent.
+ */
 void pair_system(const ImplicitSurface& s, const Eigen::Vector3d& p, const Eigen::Vector3d& q, PairResidual& r,
                  PairJacobian& J) {
   const Derivatives dp = eval(s, p), dq = eval(s, q);
@@ -47,9 +51,7 @@ void pair_system(const ImplicitSurface& s, const Eigen::Vector3d& p, const Eigen
   J.block<1, 3>(0, 0) = gp.transpose() / np;
   r(1) = dq.f / nq;
   J.block<1, 3>(1, 3) = gq.transpose() / nq;
-  // <grad F(q), u> and <grad F(q), w>. u and w turn with n as p moves: since <u, n> = 0,
-  // <grad F(q), du> = -<grad F(q), n> <dn, u> + (terms that vanish on the solutions), with
-  // dn = (I - n n^T) Hp dp / |grad F(p)|
+  // <grad F(q), u> and <grad F(q), w>. u and w turn with n as p moves: since <u, n> = 0, <grad F(q), du> = -<grad F(q), n> <dn, u> + (terms that vanish on the solutions), with dn = (I - n n^T) Hp dp / |grad F(p)|
   r(2) = gq.dot(u) / nq;
   J.block<1, 3>(2, 0) = -gq.dot(n) / np * (Hp * u).transpose() / nq;
   J.block<1, 3>(2, 3) = (Hq * u).transpose() / nq;
@@ -61,15 +63,16 @@ void pair_system(const ImplicitSurface& s, const Eigen::Vector3d& p, const Eigen
   J.block<1, 3>(4, 3) = -gp.transpose() / np;
 }
 
-// Curves through the seeds, by continuation: step along the unit tangent, correct with Newton's
-// method, repeat. A curve ends where the corrector fails (e.g. where p and q of a pair meet), where
-// the tangent is undefined (the equations degenerate), or where it closes or runs into a curve
-// traced before; it then ends exactly on that curve's point, so that the two join up. Seeds on a
-// curve traced before are skipped. Points are in R^3 (a point) or R^6 (a pair), compared block by
-// block of 3 coordinates.
-//   other(z): the same point written another way (the pair (q, p) for (p, q)), or nothing
-//   tangent(z): the unit tangent at z, or zero where the equations degenerate
-//   correct(z, reach): Newton's method from z; false if it does not converge within reach
+/**
+ * @brief Curves through the seeds, by continuation: a step along the unit tangent, corrected by Newton's method, repeated.
+ *        A curve ends where the corrector fails (e.g. where p and q of a pair meet), where the tangent is undefined, or where it closes or runs into a curve traced before.
+ *        In the last two cases it ends exactly on a point traced before, so that the curves join up.
+ *        Seeds on a curve traced before are skipped.
+ *        Points are in R^3 (a point) or R^6 (a pair), compared by blocks of 3 coordinates.
+ * @param other other(z): the same point written another way (the pair (q, p) for (p, q)), or nothing.
+ * @param tangent tangent(z): the unit tangent at z, or zero where the equations degenerate.
+ * @param correct correct(z, reach): Newton's method from z; false if it does not converge within reach.
+ */
 template <int D, class Other, class Tangent, class Correct>
 std::vector<std::vector<Eigen::Matrix<double, D, 1>>> trace_curves(const std::vector<Eigen::Matrix<double, D, 1>>& seeds,
                                                                    double step, std::size_t max_points, Other other,
@@ -91,9 +94,7 @@ std::vector<std::vector<Eigen::Matrix<double, D, 1>>> trace_curves(const std::ve
       if ((a.template segment<3>(k) - b.template segment<3>(k)).norm() > step / 2) return false;
     return true;
   };
-  // The nearest traced point within step / 2 of z (or of z written the other way), other than the
-  // last points of the same trace and the start of the trace the other way from the same seed (traces
-  // 2k, 2k + 1)
+  // The nearest traced point within step / 2 of z (or of z written the other way), other than the last points of the same trace and the start of the trace the other way from the same seed (traces 2k, 2k + 1)
   struct Met {
     Vec z;
     int trace, index;

@@ -1,13 +1,16 @@
-// ========== File Parsers ==========
-// Geometry comes back as { positions, simplices }: flat x, y, z coordinates and
-// simplices as lists of 0-based vertex indices. Polygons are fan-triangulated.
-// Validation and cleanup happen in buildComplex (complex.js).
+/**
+ * @file io.js
+ * @brief Parsers of the input files.
+ *        Geometry is returned as `{ positions, simplices }`: flat x, y, z coordinates, and simplices as lists of 0-based vertex indices, with polygons fan-triangulated. buildComplex() (complex.js) validates and cleans it up.
+ */
 
-// Simplicial complex as JSON:
-//   {"vertices": [[x, y, z], ...], "simplices": [[i, j], [i, j, k], [i, j, k, l], ...]}
-// Every vertex is a 0-simplex, and the faces of each simplex are implied, so
-// listing the maximal simplices is enough. Simplices have at most 4 vertices
-// (tetrahedra), the most that can be realized in R^3.
+/**
+ * @brief Parses a simplicial complex in JSON: `{"vertices": [[x, y, z], ...], "simplices": [[i, j], [i, j, k], [i, j, k, l], ...]}`.
+ *        Every vertex is a 0-simplex and the faces of a simplex are implied, so the maximal simplices are enough.
+ *        A simplex has at most 4 vertices, the most that can be realized in R^3.
+ * @param text The file's content.
+ * @return `{ positions, simplices }`.
+ */
 export function parseComplexJSON(text) {
     let data;
     try {
@@ -35,8 +38,11 @@ export function parseComplexJSON(text) {
     return { positions, simplices: [...vertices.map((_, i) => [i]), ...simplices] };
 }
 
-// Wavefront OBJ: `v` vertices; `p` points, `l` polylines and `f` faces become
-// 0-, 1- and 2-simplices. Vertices used by none of them are dropped.
+/**
+ * @brief Parses a Wavefront OBJ file: `v` vertices; `p` points, `l` polylines and `f` faces become 0-, 1- and 2-simplices. buildComplex() drops the vertices that none of them uses.
+ * @param text The file's content.
+ * @return `{ positions, simplices }`.
+ */
 export function parseOBJ(text) {
     const positions = [], simplices = [];
     let nv = 0;
@@ -66,8 +72,12 @@ export function parseOBJ(text) {
     return { positions, simplices };
 }
 
-// Object File Format (OFF, also COFF/NOFF): counts line, vertices, faces.
-// Faces with one or two vertices are read as points and edges.
+/**
+ * @brief Parses an Object File Format file (OFF, COFF, NOFF): the counts, the vertices, the faces.
+ *        Faces with one or two vertices are read as points and edges.
+ * @param text The file's content.
+ * @return `{ positions, simplices }`.
+ */
 export function parseOFF(text) {
     const lines = text.split('\n').map(l => l.replace(/#.*/, '').trim()).filter(Boolean);
     let li = 0;
@@ -94,9 +104,12 @@ export function parseOFF(text) {
     return { positions, simplices };
 }
 
-// Points as CSV (or whitespace/semicolon separated) with columns x, y, z.
-// The header row is optional; without one the first columns are x, y, z.
-// A missing z column (e.g. a Bouquet2D curve) means z = 0.
+/**
+ * @brief Parses points as CSV (or separated by whitespace or semicolons) with columns x, y, z.
+ *        The header row is optional (without one, the first columns are x, y, z), and a missing z column (e.g. a Bouquet2D curve) means z = 0.
+ * @param text The file's content.
+ * @return The points, as [x, y, z].
+ */
 export function parseCSVPoints(text) {
     const split = line => line.split(/[,;\s]+/).filter(s => s !== '');
     const rows = text.split('\n')
@@ -121,9 +134,12 @@ export function parseCSVPoints(text) {
     });
 }
 
-// A Bouquet2D figure (.sspl: {"format": "symmetry-set-spline", "curves": [[{x, y}, ...]],
-// "curveOpen": [...]}): the points of its one curve, which must be closed, as [x, y] pairs.
-// Bouquet2D draws the closed spline through them, as bouquet2dSpline (curve-sets.js) does.
+/**
+ * @brief Parses a Bouquet2D figure (.sspl): `{"format": "symmetry-set-spline", "curves": [[{x, y}, ...]], "curveOpen": [...]}`, with one closed curve.
+ * @param text The file's content.
+ * @return The points of the curve, as [x, y].
+ *         Bouquet2D draws the closed spline through them, as bouquet2dSpline() (curve-sets.js) does.
+ */
 export function parseSSPL(text) {
     const data = JSON.parse(text);
     if (data.format !== 'symmetry-set-spline' || !Array.isArray(data.curves)) throw new Error('not a Bouquet2D figure');

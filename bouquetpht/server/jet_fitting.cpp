@@ -1,4 +1,7 @@
-// Jet fitting at every vertex (jet_fitting.h).
+/**
+ * @file jet_fitting.cpp
+ * @brief Jet fitting at every vertex (jet_fitting.h).
+ */
 
 #include "jet_fitting.h"
 
@@ -10,7 +13,7 @@
 
 namespace {
 
-// The example's fitting parameters are globals; one request at a time sets them.
+/** @brief Guards the example's fitting parameters, which are globals: one request at a time sets them. */
 std::mutex jet_mutex;
 
 }  // namespace

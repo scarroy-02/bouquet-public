@@ -19,6 +19,7 @@ To download it, see the [main README](../README.md#download).
    The timeline steps through them.
 4. For a surface, *Inflection Set* and *Simultaneity Set* draw the two sets, on the sphere and on the surface.
    They are computed for the PHT only, not yet for the radial transform.
+5. *Export* saves the viewport, the direction sphere, the vineyard and the persistence diagram as PNG images.
 
 | Shape | File |
 |---|---|

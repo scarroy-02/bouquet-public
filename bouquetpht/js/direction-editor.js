@@ -1,12 +1,9 @@
-// ========== Direction Loop Editor (PHT) ==========
-// The unit sphere of directions with a closed loop on it, in its own viewport.
-// Drag a handle to move it on the sphere, drag the loop to slide all of it,
-// double-click the loop to add a handle; removeHoveredHandle() deletes one.
-// Drawing (as Bouquet2D's custom loop): each click on the sphere adds a handle
-// at the end, and the loop closes through the handles from 3 on.
-// The loop, the sets, the markers and the arrow of the current direction keep
-// their size on screen when zooming, so a small loop around a singularity stays readable.
-// The sphere's axes are the world axes of the complex.
+/**
+ * @file direction-editor.js
+ * @brief The sphere of directions of the PHT, with its loop, in its own view.
+ *        Drag a handle to move it, drag the loop to slide all of it, double-click the loop to add a handle.
+ *        When drawing, each click on the sphere adds a handle at the end, and the loop closes from 3 handles on.
+ */
 import * as THREE from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
@@ -19,11 +16,12 @@ import { SphereLoop } from './sphere-loop.js';
 
 const PICK_PX = 10;
 const CLICK_PX = 4;   // a press that moves less than this is a click
-// On screen, in pixels: line widths, the radii of the direction dots, the handles and the current marker,
-// and the arrow of the current direction
+/**
+ * @brief Sizes on screen, in px: the line widths, the radii of the direction dots, the handles and the current marker, and the arrow of the current direction.
+ */
 const PX = { loop: 2, segments: 1.5, dot: 2, handle: 5, marker: 4.5, arrow: { length: 40, shaft: 1.2, head: 4, tip: 10 } };
 const MIN_DISTANCE = 1.02; // closest zoom: the camera stays just outside the sphere
-const STEP = Math.PI / 90;  // longest piece of a drawn segment (2°)
+const STEP = Math.PI / 90;  // longest piece of a drawn segment (2 degrees)
 const COLORS = { sphere: 0xd9dee7, graticule: 0x6b7280, handle: 0xef4444, hover: 0x4f8cff };
 const UNIT_SPHERE = new THREE.SphereGeometry(1, 24, 16);
 const HANDLE_MATERIAL = new THREE.MeshStandardMaterial({ color: COLORS.handle });
@@ -31,12 +29,17 @@ const HOVER_MATERIAL = new THREE.MeshStandardMaterial({ color: COLORS.hover, emi
 const DOT_GEOMETRY = new THREE.SphereGeometry(1, 10, 8);
 const DOT_MATERIAL = new THREE.MeshStandardMaterial({ color: SCENE.centers, transparent: true, opacity: 0.55 });
 
+/** @brief The unit vector of v, as an array. */
 const normalize = v => {
     const l = Math.hypot(...v);
     return v.map(x => x / l);
 };
 
-// Unit sphere triangulated by subdividing an icosahedron (no poles).
+/**
+ * @brief The unit sphere, triangulated by subdividing an icosahedron (no poles).
+ * @param subdiv Number of subdivisions, each triangle into four.
+ * @return `{ verts, faces }`.
+ */
 function icosphere(subdiv) {
     const t = (1 + Math.sqrt(5)) / 2;
     const verts = [
@@ -66,8 +69,12 @@ function icosphere(subdiv) {
     return { verts, faces };
 }
 
+/** @brief The editor of the loop of directions, on the unit sphere. */
 export class DirectionEditor {
-    // onChange(): the loop changed; onStatus(text, kind): messages for the status bar
+    /**
+     * @param container The element of the view.
+     * @param callbacks `onChange()`: the loop changed; `onStatus(text, kind)`: a message for the status bar.
+     */
     constructor(container, { onChange, onStatus }) {
         this.container = container;
         this.onChange = onChange;
@@ -95,7 +102,8 @@ export class DirectionEditor {
         this.handleGroup = new THREE.Group();
         this.sets = { inflection: new THREE.Group(), simultaneity: new THREE.Group() };
         this.marker = currentMarker();
-        this.view.scene.add(graticule(), axes(), this.sets.inflection, this.sets.simultaneity, this.loopGroup, this.dots, this.handleGroup, this.marker);
+        this.axes = axes();
+        this.view.scene.add(graticule(), this.axes, this.sets.inflection, this.sets.simultaneity, this.loopGroup, this.dots, this.handleGroup, this.marker);
         this.view.frameAll(false, new THREE.Sphere(new THREE.Vector3(), 1.35)); // the sphere and the arrow
         this.home = this.view.camera.position.length();
         this.view.controls.minDistance = MIN_DISTANCE;
@@ -105,6 +113,7 @@ export class DirectionEditor {
         this.listen();
     }
 
+    /** @brief Shows the directions of the frames, as dots on the sphere. */
     setDirections(directions) {
         this.directions = directions;
         this.dots.children[0]?.dispose();
@@ -115,14 +124,18 @@ export class DirectionEditor {
         this.view.requestRender();
     }
 
+    /** @brief Shows the current direction v: its marker and arrow, and the plane normal to it. */
     setCurrent(index, v) {
         this.marker.position.copy(v).multiplyScalar(1.004);
         this.marker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v);
         this.view.setDirection(v); // the plane normal to v
     }
 
-    // The inflection or simultaneity set (name): segments of unit directions, 6
-    // numbers each, and their antipodes, just above the sphere.
+    /**
+     * @brief Shows the inflection or the simultaneity set, just above the sphere.
+     * @param name 'inflection' or 'simultaneity'.
+     * @param directions Segments of unit directions, 6 numbers each; their antipodes are shown too.
+     */
     setSegments(name, directions) {
         const group = this.sets[name];
         clear(group);
@@ -133,12 +146,18 @@ export class DirectionEditor {
         this.view.requestRender();
     }
 
+    /** @brief The sphere as on screen, without the axes, as a PNG data URL (see Viewport.snapshot()). */
+    snapshot(ratio) {
+        return this.view.snapshot(ratio, [this.axes]);
+    }
+
+    /** @brief Resets the loop to the equator. */
     reset() {
         this.loop = SphereLoop.equator();
         this.update();
     }
 
-    // Start drawing a new loop (the current one is cleared), or stop.
+    /** @brief Starts drawing a new loop (the current one is cleared), or stops. */
     setDrawing(on) {
         this.drawing = on;
         if (on) {
@@ -148,6 +167,7 @@ export class DirectionEditor {
         }
     }
 
+    /** @brief Removes the handle under the pointer; a loop keeps at least 3, except while drawing. */
     removeHoveredHandle() {
         const handles = this.loop.handles;
         if (this.hover < 0) return;
@@ -159,13 +179,14 @@ export class DirectionEditor {
         this.onStatus(`Removed a handle (${next.length} left)`);
     }
 
+    /** @brief Redraws the loop and its handles, and reports the change. */
     update() {
         this.drawLoop();
         this.updateHandles();
         this.onChange();
     }
 
-    // The loop as a line of constant width on screen, with a faint copy on top for the far side
+    /** @brief Draws the loop as a line of constant width on screen, with a faint copy on top for the far side. */
     drawLoop() {
         this.loopGroup.children[0]?.geometry.dispose();
         this.loopGroup.clear();
@@ -179,6 +200,7 @@ export class DirectionEditor {
         this.view.requestRender();
     }
 
+    /** @brief Draws the handles, the hovered or dragged one highlighted. */
     updateHandles() {
         this.handleGroup.clear();
         this.loop.handles.forEach((h, i) => {
@@ -190,9 +212,10 @@ export class DirectionEditor {
         this.view.requestRender();
     }
 
-    // Before each frame: size the handles and the marker in pixels, and slow
-    // the orbit down near the sphere so that a drag moves its surface about as
-    // far as at the start.
+    /**
+     * @brief Before each frame: sizes the handles, the dots and the marker in pixels, so that they keep their size on screen when zooming.
+     *        It also slows the orbit down near the sphere, so that a drag moves its surface about as far as at the start.
+     */
     fitToScreen() {
         const cam = this.view.camera;
         const d = cam.position.length() - 1; // distance to the near side of the sphere
@@ -209,8 +232,9 @@ export class DirectionEditor {
     }
 
     // ---------- Picking (in screen space, front side of the sphere only) ----------
-    // The point of the sphere under the pointer; off the sphere, the nearest
-    // point of its outline, or null if strict.
+    /**
+     * @brief The point of the sphere under the pointer; off the sphere, the nearest point of its outline, or null if `strict`.
+     */
     spherePoint(e, strict = false) {
         const r = this.container.getBoundingClientRect();
         this.raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.view.camera);
@@ -221,17 +245,20 @@ export class DirectionEditor {
         return origin.clone().addScaledVector(direction, t).normalize();
     }
 
+    /** @brief Distance on screen, in px, from the point p to the pointer. */
     screenDistance(p, e) {
         const r = this.container.getBoundingClientRect();
         const v = p.clone().project(this.view.camera);
         return Math.hypot(r.left + ((v.x + 1) / 2) * r.width - e.clientX, r.top + ((1 - v.y) / 2) * r.height - e.clientY);
     }
 
+    /** @brief Whether the point p of the sphere is on the side facing the camera. */
     facing(p) {
         const cam = this.view.camera;
         return p.dot(cam.position.clone().sub(p)) > 0;
     }
 
+    /** @brief Index of the handle under the pointer, on the front side, or -1. */
     pickHandle(e) {
         let best = -1, bestDistance = PICK_PX;
         this.loop.handles.forEach((h, i) => {
@@ -241,7 +268,7 @@ export class DirectionEditor {
         return best;
     }
 
-    // The point of the loop under the pointer, or null.
+    /** @brief The point of the loop under the pointer, on the front side, or null. */
     pickLoop(e) {
         let best = null, bestDistance = PICK_PX;
         for (const p of this.loop.points) {
@@ -251,6 +278,7 @@ export class DirectionEditor {
         return best;
     }
 
+    /** @brief Updates the hovered handle and the cursor. */
     updateHover(e) {
         const hover = this.pickHandle(e);
         this.container.style.cursor = hover >= 0 ? 'grab' : this.drawing ? 'crosshair' : this.pickLoop(e) ? 'grab' : '';
@@ -260,7 +288,7 @@ export class DirectionEditor {
         }
     }
 
-    // Drawing: a handle at the end of the loop, where the sphere was clicked
+    /** @brief While drawing: adds a handle at the end of the loop, where the sphere was clicked. */
     addHandle(e) {
         const p = this.spherePoint(e, true);
         if (!p) return;
@@ -275,6 +303,7 @@ export class DirectionEditor {
     }
 
     // ---------- Interaction ----------
+    /** @brief Handles the pointer: dragging a handle or the loop, adding a handle, drawing. */
     listen() {
         const el = this.container;
         // Capture phase: a press on a handle or on the loop never reaches the orbit controls.
@@ -340,8 +369,9 @@ export class DirectionEditor {
     }
 }
 
-// The current direction: a dot on the sphere with an arrow along the direction,
-// in pixels (fitToScreen scales the group to the zoom). The arrow is along +Y.
+/**
+ * @brief The marker of the current direction: a dot on the sphere with an arrow along +Y, sized in pixels (fitToScreen() scales it to the zoom).
+ */
 function currentMarker() {
     const group = new THREE.Group();
     const dot = new THREE.Mesh(UNIT_SPHERE, new THREE.MeshStandardMaterial({ color: SCENE.current, emissive: 0x5a3d00 }));
@@ -360,9 +390,9 @@ function currentMarker() {
     return group;
 }
 
-// Segments of unit directions (6 numbers each) as segments at radius r, the
-// long ones split along their great circle: a straight segment between two
-// points just above the sphere sinks below it in the middle if it is long.
+/**
+ * @brief Segments of unit directions (6 numbers each) as segments at radius r, the long ones split along their great circle, as a long straight segment between two points just above the sphere sinks below it in the middle.
+ */
 function aboveSphere(segments, r) {
     const out = [], a = new THREE.Vector3(), b = new THREE.Vector3(), p = new THREE.Vector3();
     for (let i = 0; i < segments.length; i += 6) {
@@ -376,6 +406,7 @@ function aboveSphere(segments, r) {
     return out;
 }
 
+/** @brief Lines of latitude (every 30 degrees, up to +-60 degrees) and of longitude (every 30 degrees) on the sphere. */
 function graticule() {
     const pts = [];
     const at = (lat, lon) => [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)].map(x => x * 1.002);
@@ -391,7 +422,7 @@ function graticule() {
     return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: COLORS.graticule, transparent: true, opacity: 0.35 }));
 }
 
-// The world axes through the sphere: X red, Y green, Z blue, as in the main viewport.
+/** @brief The world axes through the sphere: X red, Y green, Z blue, as in the main view. */
 function axes() {
     const group = new THREE.Group();
     [[1, 0, 0, 0xef4444], [0, 1, 0, 0x22c55e], [0, 0, 1, 0x4f8cff]].forEach(([x, y, z, color]) => {

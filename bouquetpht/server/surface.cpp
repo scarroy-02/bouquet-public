@@ -1,4 +1,7 @@
-// The mesh of a request (surface.h).
+/**
+ * @file surface.cpp
+ * @brief The mesh of a request (surface.h).
+ */
 
 #include "surface.h"
 

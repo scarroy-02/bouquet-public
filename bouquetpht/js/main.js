@@ -1,8 +1,8 @@
-// ========== BouquetPHT ==========
-// Wires the app together: toolbar, sidebars, 3D viewport, timeline and the
-// floating vineyard, persistence diagram and direction sphere windows.
-// Two transforms: PHT (heights in the directions of a loop on the sphere), the
-// default, and radial (squared distance from centers along an observation loop).
+/**
+ * @file main.js
+ * @brief The app: wires the toolbar, the sidebars, the 3D view, the timeline and the floating windows (vineyard, persistence diagram, sphere of directions).
+ *        Two transforms: the PHT (the height in the directions of a loop on the sphere), the default, and the radial transform (the squared distance from centers along an observation loop).
+ */
 import { Viewport, VIEWS } from './viewport.js';
 import { Timeline } from './timeline.js';
 import { parseComplexJSON, parseOBJ, parseOFF, parseCSVPoints, parseSSPL } from './io.js';
@@ -14,12 +14,14 @@ import { checkServer, computeVineyardAPI, computeInflectionAPI, computeSimultane
 import { SERIES, buildVineyard, persistent, renderVineyard, updateVineyardFrame, renderPD, clearPlot } from './plots.js';
 import { initSections, makePanelDraggable, makePanelResizable } from './ui.js';
 import { DirectionEditor } from './direction-editor.js';
+import { initExport, plotImage } from './export.js';
 
 const $ = id => document.getElementById(id);
 const fmt = n => n.toLocaleString('en-US');
 const PLAYBACK_FPS = 20;
 
 // ========== State ==========
+/** @brief The state of the app. */
 const state = {
     mode: 'pht',      // 'pht' or 'radial'
     complex: null,
@@ -31,7 +33,7 @@ const state = {
     presetToken: 0,   // the latest preset or file load; an earlier one still meshing is dropped
     csvCurve: null, // { name, points } when the complex is a space curve read from CSV
     smooth: null,   // { curve, raw, samples }: the smooth closed curve behind a curve complex
-    lift: { on: false, lambda: 1 }, // a plane curve on the paraboloid z = λ(x² + y²)
+    lift: { on: false, lambda: 1 }, // a plane curve on the paraboloid z = lambda (x^2 + y^2)
     loop: {
         mode: 'circle',
         circle: { center: [0.5, 0.3, 0.2], radius: 1.5, normal: [0.2, -0.3, 1] },
@@ -63,10 +65,11 @@ const editor = new DirectionEditor($('directionView'), {
     onStatus: (text, kind) => setStatus(text, kind),
 });
 
-// The frames of the vineyard: centers (radial) or directions (PHT)
+/** @brief The frames of the vineyard: the centers (radial) or the directions (PHT). */
 const frames = () => (state.mode === 'pht' ? state.directions : state.centers);
 
 // ========== Status Bar ==========
+/** @brief Shows a message in the status bar, as an error if kind is 'error'. */
 function setStatus(text, kind = '') {
     const el = $('status');
     el.textContent = text;
@@ -74,6 +77,7 @@ function setStatus(text, kind = '') {
     el.className = kind;
 }
 
+/** @brief Fills a statistics table with [key, value] rows. */
 function fillTable(table, rows) {
     table.replaceChildren(...rows.map(([key, value]) => {
         const tr = document.createElement('tr');
@@ -89,6 +93,12 @@ function fillTable(table, rows) {
 // ========== Complex ==========
 const KIND_LABEL = { surface: 'Surface', curve: 'Curve', complex: 'Simplicial complex' };
 
+/**
+ * @brief Shows a complex and its statistics, and drops the sets and the vineyard of the previous one.
+ * @param complex The complex, from buildComplex() (complex.js).
+ * @param name Its name, shown in the sidebar.
+ * @param options `{ frame }`: whether to fit it in view (default true).
+ */
 function setComplex(complex, name, { frame = true } = {}) {
     state.complex = complex;
     state.objectName = name;
@@ -126,12 +136,15 @@ function setComplex(complex, name, { frame = true } = {}) {
 }
 
 // ========== Smooth Curves ==========
-// A curve complex with a smooth closed curve behind it (a closed CSV curve, a Bouquet2D .sspl
-// figure, as the curve presets are) has exact sets, computed on the page from the curve (curve-sets.js). A plane
-// curve has degenerate sets of its own, so it can be lifted to the paraboloid z = λ(x² + y²).
+// A curve complex with a smooth closed curve behind it (a closed CSV curve, a Bouquet2D .sspl figure, as the curve presets are) has exact sets, computed on the page from the curve (curve-sets.js).
+// A plane curve has degenerate sets of its own, so it can be lifted to the paraboloid z = lambda (x^2 + y^2).
 
-// `raw`: the file's points, which make the complex (else `samples` points evenly in the parameter).
-// A new curve starts unlifted, with λ such that the lift is about as high as the curve is wide.
+/**
+ * @brief Sets the smooth closed curve behind the curve complex, or none.
+ *        A new plane curve starts unlifted, with lambda such that its lift is about as high as the curve is wide.
+ * @param curve The curve (curve-sets.js), or null.
+ * @param options `raw`: the file's points, which make the complex (else `samples` points evenly spaced in the parameter); `keep`: keep the settings of the lift.
+ */
 function setSmooth(curve, { raw = null, samples = 0, keep = false } = {}) {
     state.smooth = curve && { curve, raw, samples };
     if (curve?.planar && !keep) {
@@ -144,21 +157,23 @@ function setSmooth(curve, { raw = null, samples = 0, keep = false } = {}) {
     $('liftRow').hidden = $('lambdaRow').hidden = !curve?.planar;
 }
 
-// The closed spline through CSV points, as a plane curve if they are all in a plane z = const
+/** @brief The closed spline through CSV points, as a plane curve if they all have the same z. */
 function csvSpline(points) {
     const planar = points.every(p => p[2] === points[0][2]);
     return bouquet2dSpline(planar ? points.map(p => [p[0], p[1]]) : points);
 }
 
-// The complex of the smooth curve, on the paraboloid if it is a lifted plane curve
+/** @brief The complex of the smooth curve, on the paraboloid if it is a lifted plane curve. */
 function smoothComplex() {
     const { curve, raw, samples } = state.smooth, { on, lambda } = state.lift;
     const pts = raw ?? Array.from({ length: samples }, (_, i) => curve.at((i / samples) * curve.period).p);
     return curveComplex(pts.map(p => (curve.planar && on ? [p[0], p[1], lambda * (p[0] ** 2 + p[1] ** 2)] : p.length === 2 ? [...p, 0] : p)), true);
 }
 
-// The curve whose sets are computed: the smooth curve, lifted if it is a plane curve; 'plane' for a
-// plane curve that is not lifted; null for none
+/**
+ * @brief The curve whose sets are computed: the smooth curve, lifted if it is a plane curve.
+ * @return The curve; 'plane' for a plane curve that is not lifted; null if there is none.
+ */
 function setsCurve() {
     const sm = state.smooth;
     if (!sm) return null;
@@ -166,13 +181,18 @@ function setsCurve() {
     return state.lift.on ? parabolicLift(sm.curve, state.lift.lambda) : 'plane';
 }
 
-// Lift or flatten the plane curve, or change λ
+/** @brief Lifts or flattens the plane curve, or applies a new lambda. */
 function relift() {
     setComplex(smoothComplex(), state.objectName);
     updateEstimatorRows();
     setStatus(state.lift.on ? `Lifted to z = ${state.lift.lambda} (x² + y²)` : 'In the plane z = 0, as loaded');
 }
 
+/**
+ * @brief Loads a preset: opens its file, or has the server mesh its implicit surface.
+ * @param key The preset's name in PRESETS (presets.js).
+ * @param options `{ frame }`: whether to fit it in view (default true).
+ */
 async function loadPreset(key, { frame = true } = {}) {
     const preset = PRESETS[key];
     const token = ++state.presetToken;
@@ -229,6 +249,9 @@ async function loadPreset(key, { frame = true } = {}) {
     setStatus(`Loaded preset: ${preset.label} (${fmt(s.triangles)} triangles), an implicit surface: its inflection and simultaneity sets are exact`);
 }
 
+/**
+ * @brief Loads a complex from a file: a Bouquet2D figure (.sspl), a complex (.json), a mesh (.obj, .off), or points (.csv and others) as a space curve.
+ */
 async function loadSurfaceFile(file) {
     try {
         const text = await file.text();
@@ -264,10 +287,6 @@ async function loadSurfaceFile(file) {
         $('presetSelect').value = '';
         $('resolutionRow').hidden = true;
         $('subdivisionRow').hidden = $('schemeRow').hidden = !state.file;
-        // The Coxeter scheme needs a closed mesh
-        const open = complex.stats.boundaryEdges > 0;
-        $('coxeterOption').disabled = open;
-        if (open) $('subdivisionScheme').value = 'midpoint';
         $('subdivision').value = 0;
         $('subdivisionVal').textContent = fmt(complex.stats.triangles);
         const s = complex.stats;
@@ -280,6 +299,7 @@ async function loadSurfaceFile(file) {
 }
 
 // ========== Observation Loop ==========
+/** @brief Rebuilds the observation loop from its settings: a circle, or the spline through the points of a CSV file. */
 function rebuildLoop() {
     const { mode, circle, csv, closed } = state.loop;
     state.loopCurve = null;
@@ -296,7 +316,7 @@ function rebuildLoop() {
     resample();
 }
 
-// Centers and directions at the current number of samples
+/** @brief Samples the centers and the directions, as many as the number of frames. */
 function resample() {
     state.centers = state.loopCurve ? sampleLoop(state.loopCurve, state.samples, state.loopClosed) : [];
     state.directions = editor.loop.sample(state.samples);
@@ -309,6 +329,7 @@ function resample() {
     setFrame(state.frame);
 }
 
+/** @brief Sets the kind of observation loop: 'circle' or 'csv'. */
 function setLoopMode(mode) {
     state.loop.mode = mode;
     $('loopMode').value = mode;
@@ -317,6 +338,7 @@ function setLoopMode(mode) {
     rebuildLoop();
 }
 
+/** @brief Shows the center, the radius and the normal of the circle in their inputs. */
 function fillCircleInputs() {
     for (const input of document.querySelectorAll('[data-circle]')) {
         const value = state.loop.circle[input.dataset.circle];
@@ -324,6 +346,7 @@ function fillCircleInputs() {
     }
 }
 
+/** @brief Loads an observation loop from a CSV file of points, and switches to the radial transform. */
 async function loadLoopFile(file) {
     try {
         const points = parseCSVPoints(await file.text());
@@ -341,17 +364,19 @@ async function loadLoopFile(file) {
 }
 
 // ========== Vineyard ==========
+/** @brief The floating windows: their toggles, their close buttons, and when they apply. */
 const PANELS = [
     { panel: 'vineyardPanel', toggle: 'showVineyardPlot', close: 'closeVineyardBtn', when: () => !!state.vineyard },
     { panel: 'persistencePanel', toggle: 'showPD', close: 'closePDBtn', when: () => !!state.vineyard },
     { panel: 'directionPanel', toggle: 'showDirectionPanel', close: 'closeDirectionBtn', when: () => state.mode === 'pht' },
 ];
 
-// Windows are shown when they apply and their toggle is on.
+/** @brief Shows the floating windows that apply and whose toggle is on. */
 function updatePanels() {
     for (const { panel, toggle, when } of PANELS) $(panel).classList.toggle('active', when() && $(toggle).checked);
 }
 
+/** @brief Drops the vineyard, as its input changed. */
 function invalidateVineyard() {
     state.computeId++;
     state.vineyard = null;
@@ -362,6 +387,7 @@ function invalidateVineyard() {
     fillTable($('vineyardStats'), [['Status', 'Not computed']]);
 }
 
+/** @brief Shows the Compute Vineyard buttons as busy, or not. */
 function setComputing(on) {
     for (const btn of document.querySelectorAll('.compute-btn')) {
         btn.classList.toggle('busy', on);
@@ -369,6 +395,7 @@ function setComputing(on) {
     }
 }
 
+/** @brief Computes the vineyard of the complex along the loop, on the server; a result whose input changed meanwhile is dropped. */
 async function compute() {
     if (!state.complex) return setStatus('Load a complex first (Import, or a preset).', 'error');
     const list = frames(), pht = state.mode === 'pht';
@@ -397,8 +424,9 @@ async function compute() {
     }
 }
 
-// The method of the Inflection & Simultaneity section: the request options,
-// and labels for the stats and the status bar
+/**
+ * @brief The method chosen for the inflection and simultaneity sets: the options of the request, and labels for the statistics and the status bar.
+ */
 function methodSettings() {
     const select = $('curvatureMethod'), method = select.value;
     const rings = Number($('rings').value), degree = Number($('degree').value);
@@ -414,14 +442,17 @@ function methodSettings() {
     };
 }
 
-// The jet settings in the stats
+/** @brief The row of jet settings for the statistics, if the method fits jets. */
 function jetRows(m) {
     if (m.method !== 'jet' && !m.fitted) return [];
     return [['Jets', `degree ${m.degree}, ${m.rings} rings`]];
 }
 
-// A curve: its sets are computed here, exactly, from the smooth curve behind it (curve-sets.js);
-// false for a complex with triangles, which goes to the server
+/**
+ * @brief Computes a set of a curve here, exactly, from the smooth curve behind it (curve-sets.js).
+ * @param kind 'inflection' or 'simultaneity'.
+ * @return false for a complex with triangles, whose sets the server computes; true otherwise.
+ */
 function computeCurveSet(kind) {
     if (!state.complex || state.complex.triangles.length) return false;
     const curve = setsCurve();
@@ -452,6 +483,7 @@ function computeCurveSet(kind) {
     return true;
 }
 
+/** @brief Computes the inflection set: a curve's here, a surface's on the server. */
 async function computeInflection() {
     if (computeCurveSet('inflection')) return;
     const complex = state.complex;
@@ -482,6 +514,7 @@ async function computeInflection() {
     }
 }
 
+/** @brief Computes the simultaneity set: a curve's here, a surface's on the server. */
 async function computeSimultaneity() {
     if (computeCurveSet('simultaneity')) return;
     const complex = state.complex;
@@ -507,9 +540,10 @@ async function computeSimultaneity() {
     }
 }
 
-// In PHT mode: both sets on the sphere, and for a surface (if Sets on surface is on) the
-// parabolic curve and the contact curves of the simultaneity set on it. A curve's sets are only
-// drawn on the sphere.
+/**
+ * @brief Shows the sets in PHT mode: on the sphere, and for a surface (with Sets on surface) the parabolic curve and the contact curves of the simultaneity set on it.
+ *        A curve's sets are only drawn on the sphere.
+ */
 function showSingularSets() {
     const pht = state.mode === 'pht', surface = state.complex?.triangles.length > 0;
     $('surfaceSetsRow').hidden = !pht || !surface;
@@ -522,6 +556,10 @@ function showSingularSets() {
     editor.setSegments('simultaneity', m?.directions);
 }
 
+/**
+ * @brief Shows the computed vineyard: its plots and statistics.
+ * @param seconds The time it took.
+ */
 function showVineyard(seconds) {
     const vy = state.vineyard;
     // Show the windows before plotting, so Plotly measures their real size
@@ -537,6 +575,7 @@ function showVineyard(seconds) {
     setStatus(`${state.mode === 'pht' ? 'PHT' : 'Radial'} vineyard: ${fmt(total)} pts over ${fmt(vy.frames)} ${state.mode === 'pht' ? 'directions' : 'centers'} (${seconds.toFixed(2)} s)`);
 }
 
+/** @brief Fills the statistics of the vineyard. */
 function updateVineyardStats() {
     const vy = state.vineyard;
     const dims = state.complex.dimension;
@@ -554,6 +593,7 @@ function updateVineyardStats() {
     fillTable($('vineyardStats'), rows);
 }
 
+/** @brief Redraws the plots and the statistics, after a filter changed. */
 function refreshPlots() {
     if (!state.vineyard) return;
     renderVineyard($('vineyardPlot'), state.vineyard, state.frame, state.filters);
@@ -565,6 +605,7 @@ function refreshPlots() {
 const frameName = () => (state.mode === 'pht' ? 'Direction' : 'Center');
 const coords = p => `(${p.x.toFixed(3)}, ${p.y.toFixed(3)}, ${p.z.toFixed(3)})`;
 
+/** @brief Moves to frame f, clamped: the timeline, the current center or direction, and its diagram. */
 function setFrame(f) {
     const list = frames(), n = list.length;
     state.frame = n ? Math.min(Math.max(Math.round(f), 0), n - 1) : 0;
@@ -590,6 +631,7 @@ function setFrame(f) {
 }
 
 let lastTick = 0;
+/** @brief Advances the playback, at PLAYBACK_FPS frames per second. */
 function tick(now) {
     if (!state.playing) return;
     if (now - lastTick >= 1000 / PLAYBACK_FPS) {
@@ -599,6 +641,7 @@ function tick(now) {
     requestAnimationFrame(tick);
 }
 
+/** @brief Starts or stops the playback. */
 function togglePlay(play = !state.playing) {
     play = play && frames().length > 0;
     const start = play && !state.playing;
@@ -609,6 +652,7 @@ function togglePlay(play = !state.playing) {
 }
 
 // ========== Transform: radial or PHT ==========
+/** @brief Switches between the PHT ('pht') and the radial transform ('radial'). */
 function setMode(mode) {
     if (mode === state.mode) return;
     state.mode = mode;
@@ -636,9 +680,10 @@ function setMode(mode) {
         : 'Radial: centers along the observation loop.');
 }
 
-// The sphere window and the main view look at the world from the same
-// direction, so a direction on the sphere points the same way as in the scene.
 let syncing = false;
+/**
+ * @brief Turns the camera of one view to look from the same direction as another's, so that a direction on the sphere points the same way as in the scene.
+ */
 function syncCamera(from, to) {
     if (syncing || state.mode !== 'pht') return;
     syncing = true;
@@ -653,6 +698,7 @@ viewport.controls.addEventListener('change', () => syncCamera(viewport, editor.v
 editor.view.controls.addEventListener('change', () => syncCamera(editor.view, viewport));
 editor.view.controls.addEventListener('start', () => viewport.stopAnimation());
 
+/** @brief Fills the statistics of the loop of directions: its handles and its length. */
 function updateDirectionStats() {
     const n = editor.loop.handles.length;
     fillTable($('directionStats'), [
@@ -661,13 +707,14 @@ function updateDirectionStats() {
     ]);
 }
 
-// Draw Loop: a new loop on the sphere, clicked point by point, as in Bouquet2D
+/** @brief Starts or stops drawing a new loop on the sphere, clicked point by point. */
 function setDrawing(on) {
     editor.setDrawing(on);
     $('drawLoopBtn').classList.toggle('active', on);
     $('drawLoopBtn').textContent = on ? 'Stop Drawing' : 'Draw Loop';
 }
 
+/** @brief The Draw Loop button and Esc: starts or stops drawing, and says what to do next. */
 function toggleDrawing() {
     const on = !editor.drawing;
     setDrawing(on);
@@ -679,17 +726,20 @@ function toggleDrawing() {
 }
 
 // ========== View ==========
+/** @brief Switches between the perspective and the orthographic camera. */
 function toggleOrtho() {
     viewport.toggleOrtho();
     $('orthoBtn').classList.toggle('active', viewport.camera.isOrthographicCamera);
 }
 
+/** @brief Turns X-ray on or off. */
 function toggleXRay() {
     $('showXray').checked = !$('showXray').checked;
     viewport.setXRay($('showXray').checked);
 }
 
 // ========== Actions (buttons) ==========
+/** @brief The actions of the buttons, by their data-action attribute. */
 const ACTIONS = {
     'open-surface': () => $('surfaceFile').click(),
     'open-loop': () => $('loopFile').click(),
@@ -862,8 +912,10 @@ $('showXray').addEventListener('change', e => viewport.setXRay(e.target.checked)
 $('showInflection').addEventListener('change', showSingularSets);
 $('showSimultaneity').addEventListener('change', showSingularSets);
 $('showSurfaceSets').addEventListener('change', showSingularSets);
-// The settings of the chosen method; "Exact (from F)" is offered (and chosen
-// by default) only for the implicit presets
+/**
+ * @brief Shows the settings of the chosen method.
+ *        "Exact (from F)" is offered, and chosen by default, only for the implicit presets.
+ */
 function updateEstimatorRows() {
     const select = $('curvatureMethod');
     $('implicitOption').hidden = $('implicitOption').disabled = !state.implicit;
@@ -881,15 +933,15 @@ $('curvatureMethod').addEventListener('change', updateEstimatorRows);
 $('support').addEventListener('input', e => { $('supportVal').textContent = e.target.value; });
 $('degree').addEventListener('input', e => { $('degreeVal').textContent = e.target.value; });
 
-// Subdivide a loaded surface onto its jet blend, with the current jet settings.
-// The Coxeter scheme traces a new mesh of that surface, the midpoint scheme
-// splits the loaded triangles.
-// The isotropic scheme remeshes the loaded mesh itself, with no fitted surface.
+/**
+ * @brief Subdivides a loaded surface.
+ *        The midpoint scheme splits its triangles and moves the vertices onto its jet blend, with the current jet settings; the isotropic scheme remeshes the mesh itself, with no fitted surface.
+ */
 async function subdivide() {
     const file = state.file, steps = Number($('subdivision').value), scheme = $('subdivisionScheme').value;
     if (!file) return;
-    let complex = file.complex, unprojected = 0, inputEuler = complex.stats.euler;
-    const what = { coxeter: 'remeshed (Coxeter)', midpoint: 'subdivided', isotropic: 'remeshed (isotropic)' }[scheme];
+    let complex = file.complex, unprojected = 0;
+    const what = { midpoint: 'subdivided', isotropic: 'remeshed (isotropic)' }[scheme];
     if (steps) {
         const m = methodSettings();
         const settings = { rings: m.rings, degree: m.degree, support: m.support };
@@ -899,7 +951,6 @@ async function subdivide() {
             const r = await subdivideAPI(file.complex, steps, scheme, settings);
             complex = buildComplex({ positions: r.vertices, simplices: r.simplices }, { weld: false });
             unprojected = r.unprojected;
-            inputEuler = r.input_euler;
         } catch (err) {
             return setStatus(err.message, 'error');
         }
@@ -907,14 +958,10 @@ async function subdivide() {
     }
     setComplex(complex, file.name, { frame: false });
     $('subdivisionVal').textContent = fmt(complex.stats.triangles);
-    // The Coxeter mesh follows F = 0 itself, so it shows where the fit has extra handles or pieces.
-    // The server's count is of the mesh as it read it (duplicate vertices kept apart, unlike here).
     const s = complex.stats;
-    const topology = s.euler !== inputEuler
-        ? `; the fitted surface's topology differs from the loaded mesh's (Euler characteristic ${s.euler}, loaded ${inputEuler})` : '';
     setStatus(steps ? `${file.name}: ${what}, ${steps} step${steps > 1 ? 's' : ''}, ${fmt(s.triangles)} triangles`
-        + (unprojected ? ` (${fmt(unprojected)} vertices could not be moved onto the fitted surface)` : '') + topology
-        : `${file.name}: as loaded, ${fmt(s.triangles)} triangles`, topology ? 'error' : '');
+        + (unprojected ? ` (${fmt(unprojected)} vertices could not be moved onto the fitted surface)` : '')
+        : `${file.name}: as loaded, ${fmt(s.triangles)} triangles`);
 }
 $('subdivision').addEventListener('change', subdivide);
 $('subdivisionScheme').addEventListener('change', () => { if (Number($('subdivision').value)) subdivide(); });
@@ -942,6 +989,21 @@ for (const id of ['vineyardPlot', 'pdPlot']) {
     const el = $(id);
     new ResizeObserver(() => { if (el.data) Plotly.Plots.resize(el); }).observe(el);
 }
+
+// Export: each view as it is on screen
+const onScreen = panel => $(panel).classList.contains('active');
+const plotUnavailable = (panel, what) => () => (!state.vineyard ? 'Compute the vineyard first.'
+    : !onScreen(panel) ? `Show the ${what} (Plots on the right) to export it.` : '');
+initExport([
+    { id: 'exportViewport', name: 'viewport', file: 'viewport.png', image: r => viewport.snapshot(r), unavailable: () => '' },
+    {
+        id: 'exportDirections', name: 'direction sphere', file: 'direction_sphere.png', image: r => editor.snapshot(r),
+        unavailable: () => (state.mode !== 'pht' ? 'The direction sphere is only used for the PHT.'
+            : !onScreen('directionPanel') ? 'Show the direction sphere (Plots on the right) to export it.' : ''),
+    },
+    { id: 'exportVineyard', name: 'vineyard', file: 'vineyard_3d.png', image: r => plotImage($('vineyardPlot'), r), unavailable: plotUnavailable('vineyardPanel', 'vineyard') },
+    { id: 'exportPD', name: 'persistence diagram', file: 'persistence_diagram.png', image: r => plotImage($('pdPlot'), r), unavailable: plotUnavailable('persistencePanel', 'persistence diagram') },
+], setStatus);
 
 // ========== Init ==========
 initSections();

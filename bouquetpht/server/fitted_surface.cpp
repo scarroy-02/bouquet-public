@@ -1,6 +1,7 @@
-// The jet blend of a mesh, the surface fitted through it for the "jets" method (the blend itself is
-// make_blended_surface, in implicit.cpp), Newton's method onto a surface, and the exact surface of a
-// request (surface.h).
+/**
+ * @file fitted_surface.cpp
+ * @brief The jet blend of a mesh (the blend itself is make_blended_surface(), in implicit.cpp), Newton's method onto a surface, and the exact surface of a request (surface.h).
+ */
 
 #include "surface.h"
 #include "jet_fitting.h"
@@ -46,7 +47,10 @@ std::shared_ptr<const ImplicitSurface> fitted_surface(const Mesh& mesh, const nl
 
 namespace {
 
-// The implicit surface the request names, or nullptr
+/**
+ * @brief The implicit preset the request names, or nullptr.
+ * @throws std::invalid_argument for an unknown name.
+ */
 const ImplicitSurface* implicit_surface(const nlohmann::json& data) {
   if (!data.contains("implicit") || data.at("implicit").is_null()) return nullptr;
   const ImplicitSurface* s = find_implicit(data.at("implicit").get<std::string>());
@@ -54,7 +58,10 @@ const ImplicitSurface* implicit_surface(const nlohmann::json& data) {
   return s;
 }
 
-// Moves every vertex of the mesh onto F = 0; returns how many could not be (they stay)
+/**
+ * @brief Moves every vertex of the mesh onto F = 0.
+ * @return The number of vertices that could not be moved; they stay where they are.
+ */
 std::size_t project_vertices(Mesh& mesh, const ImplicitSurface& s, double reach) {
   std::size_t unprojected = 0;
   for (vertex_descriptor v : vertices(mesh)) {

@@ -1,4 +1,9 @@
-// ========== Presets ==========
+/**
+ * @file presets.js
+ * @brief The presets: figures (.sspl) in assets/.
+ */
+
+/** @brief The file of each preset. */
 const PRESET_FILES = {
     ellipse: 'assets/ellipse.sspl',
     verticalEllipse: 'assets/vertical_ellipse.sspl',
@@ -10,6 +15,7 @@ const PRESET_FILES = {
     deformedEllipse: 'assets/deformed_ellipse.sspl'
 };
 
+/** @brief Loads a preset, by its name in PRESET_FILES. */
 async function loadPreset(type) {
     const url = PRESET_FILES[type];
     if (!url) return;
@@ -22,6 +28,10 @@ async function loadPreset(type) {
     document.getElementById('presetSelect').value = "";
 }
 
+/**
+ * @brief Loads a figure: its curves, which of them are open, and its view; the vineyard and the custom loop are cleared.
+ * @param data The figure, in the format of a saved .sspl file ("symmetry-set-spline").
+ */
 function applyFigureData(data) {
     if (data.format !== 'symmetry-set-spline' || !Array.isArray(data.curves)) {
         updateStatus('Invalid figure file');
@@ -30,8 +40,7 @@ function applyFigureData(data) {
     saveState();
     curves = data.curves.map(c => c.map(p => new Point(p.x, p.y)));
     if (curves.length === 0) curves = [[]];
-    // Default existing presets to open=false so their geometry matches the
-    // original closed-curve renderings; user can flip via the Curves panel.
+    // Default existing presets to open=false so their geometry matches the original closed-curve renderings; user can flip via the Curves panel.
     if (Array.isArray(data.curveOpen) && data.curveOpen.length === curves.length) {
         curveOpen = data.curveOpen.map(Boolean);
     } else {

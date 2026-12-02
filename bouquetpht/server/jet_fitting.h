@@ -1,6 +1,7 @@
-// Jet fitting at the vertices of a mesh (jet_fitting.cpp), with the code of CGAL's example
-// Mesh_estimation.cpp (../curvature_stability/jet_fitting_example.h): the estimated curvature and
-// normals (estimate.cpp), and the jets the jet blend is made of (fitted_surface.cpp).
+/**
+ * @file jet_fitting.h
+ * @brief Jet fitting at the vertices of a mesh, with the code of CGAL's example Mesh_estimation.cpp (../curvature_stability/jet_fitting_example.h).
+ */
 #pragma once
 
 #include "surface.h"
@@ -9,6 +10,8 @@
 
 #include <vector>
 
-// Jet fitting at every vertex as in CGAL's example (jet_fitting_example.h), on `rings` rings, with a
-// jet and a Monge form of degree `degree`
+/**
+ * @brief Jet fitting at every vertex, as in CGAL's example, on the request's "rings" rings of neighbours, with a jet and a Monge form of degree "degree".
+ * @throws std::invalid_argument on bad input.
+ */
 std::vector<JetResult> fit_jets(const Mesh& mesh, const nlohmann::json& data);

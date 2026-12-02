@@ -1,3 +1,8 @@
+/**
+ * @file panels.js
+ * @brief The collapsible sections of the sidebar, and the floating plot windows, which can be closed, moved and resized.
+ */
+
 // ========== Collapsible Sections ==========
 document.querySelectorAll('.section-header').forEach(header => {
     header.addEventListener('click', () => {
@@ -17,6 +22,7 @@ document.getElementById('closePDBtn').addEventListener('click', () => {
 });
 
 // ========== Panel Dragging ==========
+/** @brief Lets a floating panel be moved by dragging its header, within the window. */
 function makePanelDraggable(panelId) {
     const panel = document.getElementById(panelId);
     const header = panel.querySelector('.float-panel-header');
@@ -70,6 +76,11 @@ makePanelDraggable('vineyardPanel');
 makePanelDraggable('persistencePanel');
 
 // ========== Panel Resizing ==========
+/**
+ * @brief Lets a floating panel be resized by its edge and corner handles, down to 220 x 180 px.
+ * @param panelId The id of the panel.
+ * @param plotId The id of its plot, resized with it.
+ */
 function makePanelResizable(panelId, plotId) {
     const panel = document.getElementById(panelId);
     const MIN_W = 220, MIN_H = 180;

@@ -1,4 +1,8 @@
-// ========== Export Functionality ==========
+/**
+ * @file export.js
+ * @brief The Export menu: the canvas, the vineyard and the persistence diagram as PNG images, and the vineyard as an OBJ or PLY point cloud.
+ */
+
 const exportMenu = document.getElementById('exportMenu');
 const exportBtn = document.getElementById('exportBtn');
 
@@ -16,6 +20,7 @@ document.addEventListener('click', (e) => {
     }
 });
 
+/** @brief Saves a data URL as a file, through a temporary link. */
 function downloadDataURL(dataURL, filename) {
     const link = document.createElement('a');
     link.download = filename;
@@ -31,10 +36,12 @@ if (exportLineThicknessInput && exportLineThicknessVal) {
         if (typeof draw === 'function') draw();
     });
 }
+/** @brief The line thickness chosen with the Line slider. */
 function getExportLineThickness() {
     return exportLineThicknessInput ? (parseFloat(exportLineThicknessInput.value) || 1) : 1;
 }
 
+/** @brief Saves the canvas as a square PNG image, at twice its resolution, on a light background. */
 function exportCanvasAsPNG() {
     const t = getExportLineThickness();
     // Create a SQUARE high-res export canvas with LIGHT theme
@@ -158,7 +165,7 @@ function exportCanvasAsPNG() {
         }
     }
 
-    // Current vineyard position marker — independent of the Observation Loop toggle
+    // Current vineyard position marker - independent of the Observation Loop toggle
     if (vineyardCenters.length > 0 && vineyardAnimIdx < vineyardCenters.length) {
         const curr = vineyardCenters[vineyardAnimIdx];
         exportCtx.fillStyle = '#f59e0b';
@@ -167,7 +174,7 @@ function exportCanvasAsPNG() {
         exportCtx.fill();
     }
 
-    // Birth/Death circles — same as on-canvas, independent of the Observation Loop toggle
+    // Birth/Death circles - same as on-canvas, independent of the Observation Loop toggle
     drawBirthDeathCircles(exportCtx);
 
     // Control points - dark gray/black
@@ -190,9 +197,10 @@ function exportCanvasAsPNG() {
     exportMenu.classList.remove('active');
 }
 
-// Persistence-diagram export: temporarily fatten the markers and the diagonal/
-// infinity reference lines (these are trace props, not layout) so they read clearly
-// at print resolution. Returns the saved originals; pass them to the restore helper.
+/**
+ * @brief Before the persistence diagram is exported, enlarges its markers and thickens its diagonal and infinity lines, so that they read clearly at print resolution.
+ * @return The original sizes and widths, for restorePersistenceAfterExport(); null for another plot.
+ */
 function thickenPersistenceForExport(plotId) {
     if (plotId !== 'persistencePlot') return null;
     const gd = document.getElementById(plotId);
@@ -209,17 +217,18 @@ function thickenPersistenceForExport(plotId) {
     return { markerIdx, markerSizes, lineIdx, lineWidths };
 }
 
+/** @brief Restores the markers and the lines that thickenPersistenceForExport() changed. */
 function restorePersistenceAfterExport(plotId, saved) {
     if (!saved) return;
     if (saved.markerIdx.length) Plotly.restyle(plotId, { 'marker.size': saved.markerSizes }, saved.markerIdx);
     if (saved.lineIdx.length) Plotly.restyle(plotId, { 'line.width': saved.lineWidths }, saved.lineIdx);
 }
 
+/** @brief Saves a plot as a PNG image, with its current camera. */
 function exportPlotlyAsPNG(plotId, filename) {
     const plotDiv = document.getElementById(plotId);
-    // Read the CURRENT 3D camera (includes any interactive rotation). _fullLayout
-    // reflects live camera changes; plotDiv.layout.scene.camera can be stale, which
-    // is what made the export snap back to the plot's initial orientation.
+    // Read the CURRENT 3D camera (includes any interactive rotation).
+    // _fullLayout reflects live camera changes; plotDiv.layout.scene.camera can be stale, which is what made the export snap back to the plot's initial orientation.
     const rawCamera = (plotDiv._fullLayout && plotDiv._fullLayout.scene && plotDiv._fullLayout.scene.camera)
         || (plotDiv.layout && plotDiv.layout.scene && plotDiv.layout.scene.camera);
     const savedCamera = rawCamera ? JSON.parse(JSON.stringify(rawCamera)) : undefined;
@@ -256,6 +265,7 @@ function exportPlotlyAsPNG(plotId, filename) {
     });
 }
 
+/** @brief Saves the vineyard as an OBJ point cloud, x = birth, y = death and z = time, normalized, with a group and a material for each of H0 and H1. */
 function exportVineyardAsOBJ() {
     if (!vineyardData) {
         alert('No vineyard data to export');
@@ -335,6 +345,7 @@ function exportVineyardAsOBJ() {
     exportMenu.classList.remove('active');
 }
 
+/** @brief Saves the vineyard as a PLY point cloud, x = birth, y = death and z = time, normalized, the points of H0 red and those of H1 blue. */
 function exportVineyardAsPLY() {
     if (!vineyardData) {
         alert('No vineyard data to export');
@@ -391,6 +402,7 @@ function exportVineyardAsPLY() {
     exportMenu.classList.remove('active');
 }
 
+/** @brief Saves the canvas, the vineyard and the persistence diagram as PNG images, one after the other. */
 function exportAllAsPNG() {
     exportCanvasAsPNG();
     

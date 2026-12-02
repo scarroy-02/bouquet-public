@@ -1,21 +1,15 @@
-/*
- * Extended Persistence Server (C++)
- * Drop-in replacement for server.py: computes extended persistence for
- * radial filtrations on closed curves, using GUDHI's Simplex_tree directly.
+/**
+ * @file server.cpp
+ * @brief The computation server of Bouquet2D, which also serves the app: the extended persistence of the radial function on the curves, with GUDHI.
  *
- * Endpoints (same JSON schemas as the previous Flask implementation):
- *   GET  /health      - Health check
- *   POST /persistence - Single center persistence
- *   POST /vineyard    - Persistence over multiple centers
+ * Endpoints:
+ * - GET /health: a health check.
+ * - POST /persistence: the extended persistence of the (squared) distance from one center.
+ * - POST /vineyard: the same at every center of an observation loop, on all hardware threads.
  *
- * Speed comes from two things the Python bindings cannot express:
- *   - the coned (extended) complex is built once and reused for every center;
- *     only filtration values are reassigned per center, whereas
- *     Simplex_tree::extend_filtration() copies the whole tree on every call;
- *   - centers are processed by native threads (no process pool, no pickling).
- *
- * It also serves Bouquet2D itself, from the parent of this binary's directory, when the
- * app is there (as in the desktop app, ../desktop/).
+ * The coned complex of extended persistence is built once and reused for every center, with only its filtration values reassigned.
+ * Any other GET serves the app from the parent directory of the server's, as in the desktop app (../desktop/).
+ * It listens on http://127.0.0.1:7860; the environment variables HOST, PORT and VINEYARD_WORKERS (the number of threads) change these.
  */
 
 #include <gudhi/Simplex_tree.h>
@@ -49,8 +43,7 @@ using Gudhi::Extended_simplex_type;
 static_assert(std::is_same_v<Filtration_value, double>,
               "extended persistence needs double filtration values");
 
-// One persistence pair: dgm is the subdiagram index (0 Ordinary, 1 Relative,
-// 2 Extended+, 3 Extended-), dim the dimension of the birth simplex.
+/** @brief A persistence pair: `dgm` its subdiagram (0 ordinary, 1 relative, 2 extended+, 3 extended-), `dim` the dimension of its birth simplex. */
 struct PairOut {
   int dgm;
   int dim;
@@ -58,13 +51,14 @@ struct PairOut {
   double death;
 };
 
+/** @brief The points of the curves, and the edges of the closed polygons through them. */
 struct Input {
   int n = 0;
   std::vector<double> xs, ys;
   std::vector<std::pair<Vertex_handle, Vertex_handle>> edges;
 };
 
-// Parse points and group them into closed loops per curveId, like server.py.
+/** @brief Reads the points `{x, y, curveId}`, and joins those of each curve, in order, into a closed polygon. */
 static Input parse_points(const json& points) {
   Input in;
   in.n = static_cast<int>(points.size());
@@ -89,6 +83,7 @@ static Input parse_points(const json& points) {
   return in;
 }
 
+/** @brief The distance from the center (cx, cy), or its square, at every point. */
 static std::vector<double> radial_distances(const Input& in, double cx, double cy,
                                             bool squared) {
   std::vector<double> d(in.n);
@@ -99,7 +94,7 @@ static std::vector<double> radial_distances(const Input& in, double cx, double c
   return d;
 }
 
-// Build the coned complex once. Values are placeholders; the cone vertex is n.
+/** @brief The coned complex of extended persistence, built once for all centers: the filtration values are placeholders, and the cone vertex is n. */
 static ST build_extended_prototype(const Input& in) {
   ST st;
   for (Vertex_handle i = 0; i < in.n; ++i) st.insert_simplex({i}, 0.0);
@@ -108,10 +103,10 @@ static ST build_extended_prototype(const Input& in) {
   return st;
 }
 
-// Reassign the extended filtration for one center's vertex values, reusing the
-// coned structure. Mirrors the value assignment of extend_filtration():
-// vertices in [-2,-1] ascending, coned vertex-edges in [1,2] descending,
-// everything else to -3 and then propagated by make_filtration_non_decreasing.
+/**
+ * @brief Assigns the extended filtration of one center's vertex values to the coned complex, as extend_filtration() does.
+ *        The vertices get values in [-2, -1] ascending, the edges to the cone in [1, 2] descending, and everything else -3, then raised by make_filtration_non_decreasing().
+ */
 static void assign_extended_values(ST& st, Vertex_handle cone,
                                    const std::vector<double>& dist, double minv,
                                    double maxv) {
@@ -138,7 +133,10 @@ static void assign_extended_values(ST& st, Vertex_handle cone,
   st.make_filtration_non_decreasing();
 }
 
-// Extended persistence of one center on a reusable coned tree.
+/**
+ * @brief Extended persistence of one center's vertex values, on a reusable coned complex.
+ * @return The pairs with nonzero persistence.
+ */
 static std::vector<PairOut> compute_center(ST& st, Vertex_handle cone,
                                            const std::vector<double>& dist) {
   double minv = dist[0], maxv = dist[0];
@@ -174,6 +172,7 @@ static std::vector<PairOut> compute_center(ST& st, Vertex_handle cone,
   return out;
 }
 
+/** @brief Number of threads: VINEYARD_WORKERS if set, otherwise the hardware's. */
 static int num_workers() {
   if (const char* env = std::getenv("VINEYARD_WORKERS")) {
     int w = std::atoi(env);
@@ -183,17 +182,20 @@ static int num_workers() {
   return hc > 0 ? static_cast<int>(hc) : 2;
 }
 
+/** @brief The response key of a pair, e.g. "ord0"; extended+ and extended- pairs share the "ext" keys. */
 static const char* bucket_name(int dgm, int dim) {
   static const char* names[3][2] = {
       {"ord0", "ord1"}, {"rel0", "rel1"}, {"ext0", "ext1"}};
   return names[dgm < 2 ? dgm : 2][dim == 0 ? 0 : 1];
 }
 
+/** @brief Sets the response to a JSON document, with an HTTP status. */
 static void set_json(httplib::Response& res, const json& j, int status = 200) {
   res.status = status;
   res.set_content(j.dump(), "application/json");
 }
 
+/** @brief Sets up the endpoints, and serves them and the app. */
 int main(int, char** argv) {
   httplib::Server svr;
 
@@ -210,8 +212,7 @@ int main(int, char** argv) {
                    {"endpoints", {"GET /health", "POST /persistence", "POST /vineyard"}}});
   });
 
-  // "/+" tolerates duplicate leading slashes (e.g. a base URL configured with a
-  // trailing slash), which werkzeug used to merge silently.
+  // "/+" tolerates duplicate leading slashes (e.g. a base URL configured with a trailing slash).
   svr.Get("/+health", [](const httplib::Request&, httplib::Response& res) {
     set_json(res, {{"status", "ok"}, {"gudhi_version", "gudhi-devel headers (C++)"}});
   });
@@ -318,8 +319,8 @@ int main(int, char** argv) {
     }
   });
 
-  // Serve the app from the parent of this binary's directory (bouquet2d/), if it is there. The file
-  // handler comes before the routes above, so "/" is then the app's index.html.
+  // Serve the app from the parent of this binary's directory (bouquet2d/), if it is there.
+  // The file handler comes before the routes above, so "/" is then the app's index.html.
   std::error_code ec;
   auto root = std::filesystem::canonical(argv[0], ec).parent_path().parent_path();
   bool serve_frontend = !ec && std::filesystem::exists(root / "index.html");
@@ -330,8 +331,7 @@ int main(int, char** argv) {
     int p = std::atoi(env);
     if (p > 0) port = p;
   }
-  // Loopback only by default, since this also serves files; set HOST=0.0.0.0 to expose it (e.g. in a
-  // container).
+  // Loopback only by default, since this also serves files; set HOST=0.0.0.0 to expose it (e.g. in a container).
   const char* host = std::getenv("HOST") ? std::getenv("HOST") : "127.0.0.1";
   std::printf("Extended Persistence Server (C++) listening on %s:%d\n", host, port);
   std::printf("  GET  /health      - Health check\n");
@@ -340,8 +340,7 @@ int main(int, char** argv) {
   if (serve_frontend)
     std::printf("  Open http://localhost:%d/ in a browser for the app (%s)\n", port, root.string().c_str());
   std::fflush(stdout);
-  // For the desktop app (../desktop/main.js), which keeps this server's stdin open: with EXIT_ON_STDIN_EOF
-  // set, exit when stdin closes, that is, when the app exits, even if it crashed
+  // With EXIT_ON_STDIN_EOF set, the server exits when its stdin closes: the desktop app (../desktop/main.js) keeps it open, so that the server stops when the app exits, even if it crashes.
   if (std::getenv("EXIT_ON_STDIN_EOF")) {
     std::thread([] {
       while (std::cin.get() != EOF) {
